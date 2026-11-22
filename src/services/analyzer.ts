@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { Kline, FVG, SweepSignal, MarketAnalysis, ActiveTradeStatus } from '../types/index.js';
 
 export function calculateRSI(closes: number[], period: number = 14): number {
@@ -273,43 +275,86 @@ export function evaluateMarket(params: {
   }
 
   // SINKRONISASI & DETEKTOR OTOMATIS STATUS POSISI AKTIF (RUNNING / TP_HIT / SL_HIT)
-  const entryPrice = parseFloat(process.env.ACTIVE_TRADE_ENTRY || '58060');
-  const slPrice = parseFloat(process.env.ACTIVE_TRADE_SL || '58500');
-  const tpPrice = parseFloat(process.env.ACTIVE_TRADE_TP || '74084');
-  const leverage = parseFloat(process.env.ACTIVE_TRADE_LEVERAGE || '2');
-  const sizeBtc = parseFloat(process.env.ACTIVE_TRADE_SIZE || '0.0002');
+  let activeTrade: ActiveTradeStatus | undefined = undefined;
 
-  let status: 'RUNNING' | 'TP_HIT' | 'SL_HIT' = 'RUNNING';
-  if (currentPrice >= tpPrice) {
-    status = 'TP_HIT';
-  } else if (currentPrice <= slPrice) {
-    status = 'SL_HIT';
+  let tradeConfig = {
+    enabled: true,
+    pair: 'BTCUSDT Perpetual Futures',
+    action: 'LONG' as 'LONG' | 'SHORT',
+    entryPrice: 58060,
+    stopLossPrice: 58500,
+    takeProfitPrice: 74084,
+    leverage: 2,
+    sizeBtc: 0.0002
+  };
+
+  try {
+    const configPath = path.resolve(process.cwd(), 'config', 'active_trade.json');
+    if (fs.existsSync(configPath)) {
+      const fileData = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+      tradeConfig = { ...tradeConfig, ...fileData };
+    }
+  } catch (err) {
+    // fallback gracefully
   }
 
-  const floatingPoints = currentPrice - entryPrice;
-  const floatingPercent = Number(((floatingPoints / entryPrice) * 100 * leverage).toFixed(2));
-  const floatingUsdt = Number((floatingPoints * sizeBtc).toFixed(4));
-  const distanceToTp = Number((tpPrice - currentPrice).toFixed(1));
-  const isRiskFree = slPrice >= entryPrice;
-  const guaranteedMinProfitUsdt = Number(((slPrice - entryPrice) * sizeBtc).toFixed(4));
+  // Override dari env jika tersedia
+  if (process.env.ACTIVE_TRADE_ENABLED !== undefined) {
+    tradeConfig.enabled = process.env.ACTIVE_TRADE_ENABLED !== 'false';
+  }
+  if (process.env.ACTIVE_TRADE_ENTRY) tradeConfig.entryPrice = parseFloat(process.env.ACTIVE_TRADE_ENTRY);
+  if (process.env.ACTIVE_TRADE_SL) tradeConfig.stopLossPrice = parseFloat(process.env.ACTIVE_TRADE_SL);
+  if (process.env.ACTIVE_TRADE_TP) tradeConfig.takeProfitPrice = parseFloat(process.env.ACTIVE_TRADE_TP);
+  if (process.env.ACTIVE_TRADE_LEVERAGE) tradeConfig.leverage = parseFloat(process.env.ACTIVE_TRADE_LEVERAGE);
+  if (process.env.ACTIVE_TRADE_SIZE) tradeConfig.sizeBtc = parseFloat(process.env.ACTIVE_TRADE_SIZE);
 
-  const activeTrade: ActiveTradeStatus = {
-    pair: 'BTCUSDT Perpetual Futures',
-    action: 'LONG',
-    status,
-    leverage,
-    entryPrice,
-    stopLossPrice: slPrice,
-    takeProfitPrice: tpPrice,
-    sizeBtc,
-    currentPrice,
-    floatingPoints: Number(floatingPoints.toFixed(1)),
-    floatingPercent,
-    floatingUsdt,
-    distanceToTp,
-    isRiskFree,
-    guaranteedMinProfitUsdt
-  };
+  if (tradeConfig.enabled) {
+    const entryPrice = tradeConfig.entryPrice;
+    const slPrice = tradeConfig.stopLossPrice;
+    const tpPrice = tradeConfig.takeProfitPrice;
+    const leverage = tradeConfig.leverage;
+    const sizeBtc = tradeConfig.sizeBtc;
+
+    let status: 'RUNNING' | 'TP_HIT' | 'SL_HIT' = 'RUNNING';
+    if (tradeConfig.action === 'LONG') {
+      if (currentPrice >= tpPrice) {
+        status = 'TP_HIT';
+      } else if (currentPrice <= slPrice) {
+        status = 'SL_HIT';
+      }
+    } else {
+      if (currentPrice <= tpPrice) {
+        status = 'TP_HIT';
+      } else if (currentPrice >= slPrice) {
+        status = 'SL_HIT';
+      }
+    }
+
+    const floatingPoints = tradeConfig.action === 'LONG' ? (currentPrice - entryPrice) : (entryPrice - currentPrice);
+    const floatingPercent = Number(((floatingPoints / entryPrice) * 100 * leverage).toFixed(2));
+    const floatingUsdt = Number((floatingPoints * sizeBtc).toFixed(4));
+    const distanceToTp = Number(Math.abs(tpPrice - currentPrice).toFixed(1));
+    const isRiskFree = tradeConfig.action === 'LONG' ? (slPrice >= entryPrice) : (slPrice <= entryPrice);
+    const guaranteedMinProfitUsdt = Number((Math.abs(slPrice - entryPrice) * sizeBtc).toFixed(4));
+
+    activeTrade = {
+      pair: tradeConfig.pair,
+      action: tradeConfig.action,
+      status,
+      leverage,
+      entryPrice,
+      stopLossPrice: slPrice,
+      takeProfitPrice: tpPrice,
+      sizeBtc,
+      currentPrice,
+      floatingPoints: Number(floatingPoints.toFixed(1)),
+      floatingPercent,
+      floatingUsdt,
+      distanceToTp,
+      isRiskFree,
+      guaranteedMinProfitUsdt
+    };
+  }
 
   return {
     symbol: 'BTCUSDT Perpetual Futures',

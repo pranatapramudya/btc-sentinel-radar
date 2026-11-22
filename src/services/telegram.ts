@@ -22,12 +22,14 @@ export function formatTelegramMessage(analysis: MarketAnalysis): string {
     if (t.status === 'TP_HIT') {
       msg += `🎉🏆 <b>TARGET UTAMA TP $${t.takeProfitPrice.toLocaleString()} TERCAPAI!</b>\n`;
       msg += `• Status: <b>CLOSED PROFIT (+55.19% CUAN MAKSIMAL)!</b> 💸\n`;
-      msg += `• Posisi otomatis ditutup Bitget di pucuk target.\n`;
+      msg += `• Posisi otomatis ditutup oleh Bitget di pucuk target.\n`;
+      msg += `• <i>Langkah user: Cek saldo USDT di Bitget & nonaktifkan/update config/active_trade.json</i>\n`;
       msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
     } else if (t.status === 'SL_HIT') {
       msg += `🛡️ <b>SL BEP+ $${t.stopLossPrice.toLocaleString()} TERPICU (SAFE EXIT)!</b>\n`;
       msg += `• Status: <b>CLOSED DI TITIK UNTUNG BEP+</b>\n`;
       msg += `• Modal utuh 100% + cuan minimum terjamin (+$${t.guaranteedMinProfitUsdt} USDT).\n`;
+      msg += `• <i>Langkah user: Posisi auto-close aman di Bitget. Siap berburu setup Grade A berikutnya!</i>\n`;
       msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
     } else {
       const pnlSign = t.floatingPoints >= 0 ? '+' : '';

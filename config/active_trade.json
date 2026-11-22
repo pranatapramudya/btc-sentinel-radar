@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "pair": "BTCUSDT Perpetual Futures",
+  "action": "LONG",
+  "entryPrice": 58060,
+  "stopLossPrice": 58500,
+  "takeProfitPrice": 74084,
+  "leverage": 2,
+  "sizeBtc": 0.0002
+}
