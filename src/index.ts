@@ -2,8 +2,7 @@ import 'dotenv/config';
 import { getFuturesKlines, getLivePrice } from './services/binance.js';
 import { evaluateMarket } from './services/analyzer.js';
 import { formatTelegramMessage, sendTelegramAlert } from './services/telegram.js';
-
-let lastSentGrade = '';
+import { loadRadarState, saveRadarState, shouldSendAlert } from './services/state.js';
 
 /**
  * Fungsi scan utama yang menarik data real dan melakukan penilaian Grade A-C
@@ -47,19 +46,28 @@ export async function runScan() {
     // Format pesan
     const message = formatTelegramMessage(analysis);
 
-    // Filter kirim: Kirim ke Telegram HANYA JIKA Grade A atau Grade B (atau saat status berubah / mode --once)
-    const stateKey = `${analysis.grade}-${analysis.verdict}`;
-    const isImportant = analysis.grade === 'GRADE A' || analysis.grade === 'GRADE B';
+    // Filter Anti-Spam Cerdas: Memastikan Telegram TIDAK DISPAM setiap 15 menit
+    // Alert hanya terkirim jika: Ada perubahan trade, ancaman dump/MSS baru, milestone PnL, atau heartbeat 4 jam
+    const state = loadRadarState();
+    const isForce = process.argv.includes('--force');
+    const { send, reason } = shouldSendAlert(analysis, state, isForce);
 
-    if (isImportant || process.argv.includes('--once')) {
-      if (stateKey !== lastSentGrade || process.argv.includes('--once')) {
-        await sendTelegramAlert(message);
-        lastSentGrade = stateKey;
-      } else {
-        console.log(`ℹ️ Status sama dengan scan sebelumnya (${analysis.grade}), lewati spam Telegram.`);
+    if (send) {
+      console.log(`📢 Mengirim alert ke Telegram (Trigger: ${reason})...`);
+      const success = await sendTelegramAlert(message);
+      if (success) {
+        state.lastAlertTime = Date.now();
+        state.lastPrice = analysis.currentPrice;
+        state.lastGrade = analysis.grade;
+        state.lastVerdict = analysis.verdict;
+        state.lastTradeStatus = analysis.activeTrade ? analysis.activeTrade.status : 'NONE';
+        state.lastThreatSeverity = analysis.threatWarning ? analysis.threatWarning.severity : null;
+        state.lastReportedPnlPercent = analysis.activeTrade ? analysis.activeTrade.floatingPercent : 0;
+        state.lastReason = reason;
+        saveRadarState(state);
       }
     } else {
-      console.log(`ℹ️ Status saat ini ${analysis.grade} (Pasar nanggung/tidak layak entri). Alert ditahan agar tidak spam.`);
+      console.log(`🛡️ [ANTI-SPAM AKTIF]: Alert ditahan (${reason}). Pasar normal tanpa ancaman, menghindari spam.`);
     }
 
     return analysis;

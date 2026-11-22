@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { Kline, FVG, SweepSignal, MarketAnalysis, ActiveTradeStatus } from '../types/index.js';
+import { Kline, FVG, SweepSignal, MarketAnalysis, ActiveTradeStatus, ThreatWarning } from '../types/index.js';
 
 export function calculateRSI(closes: number[], period: number = 14): number {
   if (closes.length < period + 1) return 50;
@@ -356,6 +356,53 @@ export function evaluateMarket(params: {
     };
   }
 
+  // DETEKSI ANCAMAN DUMP / PEMBALIKAN ARAH BERDASARKAN DATA FAKTA
+  let threatWarning: ThreatWarning | undefined = undefined;
+
+  if (activeTrade && activeTrade.status === 'RUNNING') {
+    const threatReasons: string[] = [];
+    let isSevere = false;
+
+    if (activeTrade.action === 'LONG') {
+      const distanceToSl = currentPrice - activeTrade.stopLossPrice;
+
+      // 1. Level Bahaya Kritis: Jarak harga ke SL < $700
+      if (distanceToSl < 700) {
+        isSevere = true;
+        threatReasons.push(`🚨 Harga mendekati level Stop Loss BEP+ ($${activeTrade.stopLossPrice.toLocaleString()})! Sisa jarak: $${distanceToSl.toFixed(1)} poin.`);
+      }
+
+      // 2. Market Structure Shift Bearish di TF 15M
+      if (isMSSBearish) {
+        threatReasons.push(`📉 Terjadi Market Structure Shift (MSS) Bearish di TF 15M (Harga tembus swing low lokal).`);
+      }
+
+      // 3. Terdeteksi Bearish Sweep di TF 1H atau 4H
+      if (activeSweep && activeSweep.type === 'BEARISH_SWEEP') {
+        threatReasons.push(`🪡 Terdeteksi Bearish Sweep di TF ${activeSweep.timeframe} (Jarum penolakan ke $${activeSweep.wickPrice.toLocaleString()}).`);
+      }
+
+      // 4. Momentum RSI 15M anjlok ekstrem
+      if (rsi15m <= 30) {
+        threatReasons.push(`⚡ Tekanan jual tinggi: RSI 15M anjlok ke angka ${rsi15m} (Jenuh jual lokal).`);
+      }
+
+      if (threatReasons.length > 0) {
+        threatWarning = {
+          severity: isSevere ? 'DANGER' : 'WARNING',
+          title: isSevere ? '🚨 BAHAYA: HARGA MENDEKATI STOP LOSS BEP+!' : '⚠️ PERINGATAN PASAR (POTENSI DUMP/PULLBACK)',
+          triggerReason: threatReasons[0],
+          reasons: threatReasons,
+          distanceToSl: Number(distanceToSl.toFixed(1)),
+          recommendations: {
+            hodlReason: `🛡️ <b>PILIHAN 1 (HODL DISIPLIN):</b> Stop Loss lu di $${activeTrade.stopLossPrice.toLocaleString()} sudah berstatus BEP+ Kebal Rugi. Jika penurunan ini hanya retest likuiditas sebelum rally lanjutan ke target TP $${activeTrade.takeProfitPrice.toLocaleString()}, posisi lu tetap utuh. Kalaupun tersentuh SL, modal lu 100% aman + profit minimum $${activeTrade.guaranteedMinProfitUsdt} USDT.`,
+            secureProfitReason: `💰 <b>PILIHAN 2 (SECURE CUAN SEKARANG):</b> Jika lu ingin mengunci floating profit saat ini (${activeTrade.floatingPercent >= 0 ? '+' : ''}${activeTrade.floatingPercent}% / ${activeTrade.floatingUsdt >= 0 ? '+' : ''}${activeTrade.floatingUsdt} USDT) sebelum terpangkas ke titik BEP, lu bisa tutup posisi sebagian atau penuh di Bitget sekarang.`
+          }
+        };
+      }
+    }
+  }
+
   return {
     symbol: 'BTCUSDT Perpetual Futures',
     currentPrice,
@@ -377,6 +424,7 @@ export function evaluateMarket(params: {
     },
     details,
     suggestedPlan,
-    activeTrade
+    activeTrade,
+    threatWarning
   };
 }

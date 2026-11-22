@@ -47,6 +47,20 @@ export function formatTelegramMessage(analysis: MarketAnalysis): string {
     }
   }
 
+  // BLOK ANCAMAN PASAR / DUMP DETECTED DENGAN DATA FAKTA & REKOMENDASI HODL VS CLOSE
+  if (analysis.threatWarning) {
+    const tw = analysis.threatWarning;
+    const border = tw.severity === 'DANGER' ? '🚨🚨🚨' : '⚠️⚠️⚠️';
+    msg += `${border} <b>${tw.title}</b> ${border}\n`;
+    for (const r of tw.reasons) {
+      msg += `• ${r}\n`;
+    }
+    msg += `\n<b>📊 PILIHAN KEPUTUSAN BERBASIS DATA FAKTA:</b>\n`;
+    msg += `• ${tw.recommendations.hodlReason}\n\n`;
+    msg += `• ${tw.recommendations.secureProfitReason}\n`;
+    msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
+  }
+
   msg += `💰 <b>Harga BTC:</b> <code>$${analysis.currentPrice.toLocaleString('en-US', { minimumFractionDigits: 1 })}</code>\n`;
   msg += `⏰ <b>Waktu:</b> ${analysis.timestamp} WIB\n`;
   msg += `📊 <b>Status Skor Pasar:</b> ${analysis.score}/5 (${gradeEmoji})\n`;

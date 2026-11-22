@@ -43,6 +43,18 @@ export interface ActiveTradeStatus {
   guaranteedMinProfitUsdt: number;
 }
 
+export interface ThreatWarning {
+  severity: 'WARNING' | 'DANGER';
+  title: string;
+  triggerReason: string;
+  reasons: string[];
+  distanceToSl: number;
+  recommendations: {
+    hodlReason: string;
+    secureProfitReason: string;
+  };
+}
+
 export interface MarketAnalysis {
   symbol: string;
   currentPrice: number;
@@ -72,4 +84,5 @@ export interface MarketAnalysis {
     riskReward: string;
   };
   activeTrade?: ActiveTradeStatus;
+  threatWarning?: ThreatWarning;
 }
