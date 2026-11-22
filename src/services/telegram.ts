@@ -80,7 +80,7 @@ export function formatTelegramMessage(analysis: MarketAnalysis): string {
 
   msg += `<b>🔍 Checklist Faktor Konfirmasi:</b>\n`;
   for (const d of analysis.details) {
-    msg += `• ${d}\n`;
+    msg += `• ${escapeHtml(d)}\n`;
   }
 
   msg += `\n<b>📈 Data Indikator Utama:</b>\n`;
@@ -91,18 +91,18 @@ export function formatTelegramMessage(analysis: MarketAnalysis): string {
   if (analysis.unmitigatedFVGs.length > 0) {
     msg += `\n<b>🧲 Celah FVG Magnet Terdekat:</b>\n`;
     for (const f of analysis.unmitigatedFVGs.slice(0, 2)) {
-      msg += `• ${f.type} FVG (${f.timeframe}): <code>$${f.bottom.toLocaleString()} - $${f.top.toLocaleString()}</code>\n`;
+      msg += `• ${escapeHtml(f.type)} FVG (${escapeHtml(f.timeframe)}): <code>$${f.bottom.toLocaleString()} - $${f.top.toLocaleString()}</code>\n`;
     }
   }
 
   if (analysis.suggestedPlan) {
     msg += `\n<b>📋 SETUP TRADING & RISK MANAGEMENT (R:R):</b>\n`;
-    msg += `• Bias Aksi: <b>${analysis.suggestedPlan.action}</b>\n`;
-    msg += `• Zona Entri: <code>${analysis.suggestedPlan.entryZone}</code>\n`;
-    msg += `• <b>Stop Loss (SL):</b> <code>${analysis.suggestedPlan.stopLoss}</code> 🛡️\n`;
-    msg += `• <b>Target TP 1:</b> <code>${analysis.suggestedPlan.takeProfit1}</code>\n`;
-    msg += `• <b>Target TP 2:</b> <code>${analysis.suggestedPlan.takeProfit2}</code>\n`;
-    msg += `• <b>Rasio Risk:Reward:</b> 🎯 <b>${analysis.suggestedPlan.riskReward}</b>\n`;
+    msg += `• Bias Aksi: <b>${escapeHtml(analysis.suggestedPlan.action)}</b>\n`;
+    msg += `• Zona Entri: <code>${escapeHtml(analysis.suggestedPlan.entryZone)}</code>\n`;
+    msg += `• <b>Stop Loss (SL):</b> <code>${escapeHtml(analysis.suggestedPlan.stopLoss)}</code> 🛡️\n`;
+    msg += `• <b>Target TP 1:</b> <code>${escapeHtml(analysis.suggestedPlan.takeProfit1)}</code>\n`;
+    msg += `• <b>Target TP 2:</b> <code>${escapeHtml(analysis.suggestedPlan.takeProfit2)}</code>\n`;
+    msg += `• <b>Rasio Risk:Reward:</b> 🎯 <b>${escapeHtml(analysis.suggestedPlan.riskReward)}</b>\n`;
   }
 
   msg += `━━━━━━━━━━━━━━━━━━━━━\n`;

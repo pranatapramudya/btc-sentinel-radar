@@ -12,13 +12,13 @@ export async function runScan() {
   console.log(`[${new Date().toLocaleTimeString('id-ID')}] Memulai Scanning BTC Futures...`);
 
   try {
-    // Tarik data resmi Binance secara paralel (Zero Dummy Data)
+    // Tarik data resmi Binance secara paralel (Zero Dummy Data, 200 bars untuk HTF convergence)
     const [livePrice, klines15m, klines1h, klines4h, klines1d] = await Promise.all([
       getLivePrice('BTCUSDT'),
       getFuturesKlines('BTCUSDT', '15m', 100),
       getFuturesKlines('BTCUSDT', '1h', 100),
-      getFuturesKlines('BTCUSDT', '4h', 100),
-      getFuturesKlines('BTCUSDT', '1d', 100)
+      getFuturesKlines('BTCUSDT', '4h', 200),
+      getFuturesKlines('BTCUSDT', '1d', 200)
     ]);
 
     // Jalankan mesin analisa 5 faktor konfirmasi
@@ -47,9 +47,10 @@ export async function runScan() {
     const message = formatTelegramMessage(analysis);
 
     // Filter Anti-Spam Cerdas: Memastikan Telegram TIDAK DISPAM setiap 15 menit
-    // Alert hanya terkirim jika: Ada perubahan trade, ancaman dump/MSS baru, milestone PnL, atau heartbeat 4 jam
+    // Alert hanya terkirim jika: Ada perubahan trade, ancaman dump/MSS baru, milestone PnL, atau heartbeat 4 jam.
+    // Force hanya aktif jika ada flag --force atau env FORCE_SCAN=true (misal saat manual click "Run workflow" di GitHub)
     const state = loadRadarState();
-    const isForce = process.argv.includes('--force') || process.argv.includes('--once');
+    const isForce = process.argv.includes('--force') || process.env.FORCE_SCAN === 'true';
     const { send, reason } = shouldSendAlert(analysis, state, isForce);
 
     if (send) {

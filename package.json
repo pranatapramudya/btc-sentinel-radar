@@ -7,6 +7,7 @@
   "scripts": {
     "start": "tsx src/index.ts",
     "scan": "tsx src/index.ts --once",
+    "scan:force": "tsx src/index.ts --once --force",
     "dev": "tsx watch src/index.ts"
   },
   "dependencies": {

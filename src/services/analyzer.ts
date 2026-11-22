@@ -44,10 +44,11 @@ export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
     if (candle1.high < candle3.low) {
       const top = candle3.low;
       const bottom = candle1.high;
+      const ceMidpoint = (top + bottom) / 2; // Consequent Encroachment (50% level)
 
       let mitigated = false;
       for (let j = i + 1; j < klines.length; j++) {
-        if (klines[j].low <= bottom) {
+        if (klines[j].low <= ceMidpoint) {
           mitigated = true;
           break;
         }
@@ -68,10 +69,11 @@ export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
     if (candle1.low > candle3.high) {
       const top = candle1.low;
       const bottom = candle3.high;
+      const ceMidpoint = (top + bottom) / 2; // Consequent Encroachment (50% level)
 
       let mitigated = false;
       for (let j = i + 1; j < klines.length; j++) {
-        if (klines[j].high >= top) {
+        if (klines[j].high >= ceMidpoint) {
           mitigated = true;
           break;
         }
@@ -155,17 +157,29 @@ export function evaluateMarket(params: {
   const sweep4h = detectSweep(klines4h, '4h');
   const activeSweep = sweep4h || sweep1h || sweep15m;
 
-  // 3. Checklist Faktor Konfirmasi
+  // 3. Checklist Faktor Konfirmasi dengan Dynamic HTF Zone
   const details: string[] = [];
   let score = 0;
 
-  const inHTFDemand = currentPrice >= 54500 && currentPrice <= 61500;
-  const inHTFSupply = currentPrice >= 73500 && currentPrice <= 79000;
+  // Dynamic HTF Zone berbasis 30-Day Range dari klines1d
+  const dRangeLows = klines1d.slice(-30).map(k => k.low);
+  const dRangeHighs = klines1d.slice(-30).map(k => k.high);
+  const htfLowest = dRangeLows.length > 0 ? Math.min(...dRangeLows) : 54500;
+  const htfHighest = dRangeHighs.length > 0 ? Math.max(...dRangeHighs) : 79000;
+  const htfRange = htfHighest - htfLowest;
+
+  const dynamicDemandTop = htfLowest + htfRange * 0.30; // Lower 30% area
+  const dynamicSupplyBottom = htfHighest - htfRange * 0.25; // Upper 25% area
+
+  const inHTFDemand = currentPrice >= htfLowest * 0.98 && currentPrice <= dynamicDemandTop;
+  const inHTFSupply = currentPrice >= dynamicSupplyBottom && currentPrice <= htfHighest * 1.02;
   const nearHTFLevel = inHTFDemand || inHTFSupply;
 
   if (nearHTFLevel) {
     score += 1;
-    details.push(inHTFDemand ? '✅ Berada di Area Akumulasi Demand ($55k - $61.5k)' : '✅ Berada di Area Distribusi Supply ($74k - $79k)');
+    details.push(inHTFDemand
+      ? `✅ Berada di Area Akumulasi Demand ($${Math.round(htfLowest).toLocaleString()} - $${Math.round(dynamicDemandTop).toLocaleString()})`
+      : `✅ Berada di Area Distribusi Supply ($${Math.round(dynamicSupplyBottom).toLocaleString()} - $${Math.round(htfHighest).toLocaleString()})`);
   } else {
     details.push('❌ Harga berada di area nanggung (Mid-Range)');
   }
@@ -247,7 +261,7 @@ export function evaluateMarket(params: {
 
   if (isLongBias) {
     const lowestWick = activeSweep && activeSweep.type === 'BULLISH_SWEEP' ? activeSweep.wickPrice : Math.min(...klines4h.slice(-10).map(k => k.low));
-    const slPrice = Math.min(lowestWick * 0.992, currentPrice - 2500);
+    const slPrice = Math.min(lowestWick * 0.995, currentPrice * 0.96);
     const risk = currentPrice - slPrice;
     const tp1Price = currentPrice + risk * 1.8;
     const tp2Price = currentPrice + risk * 3.5;
@@ -263,7 +277,7 @@ export function evaluateMarket(params: {
     };
   } else {
     const highestWick = activeSweep && activeSweep.type === 'BEARISH_SWEEP' ? activeSweep.wickPrice : Math.max(...klines4h.slice(-10).map(k => k.high));
-    const slPrice = Math.max(highestWick * 1.008, currentPrice + 2500);
+    const slPrice = Math.max(highestWick * 1.005, currentPrice * 1.04);
     const risk = slPrice - currentPrice;
     const tp1Price = currentPrice - risk * 1.8;
     const tp2Price = currentPrice - risk * 3.5;
