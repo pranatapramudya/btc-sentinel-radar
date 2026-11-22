@@ -36,7 +36,7 @@ export function calculateRSI(closes: number[], period: number = 14): number {
 export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
   const fvgs: FVG[] = [];
 
-  for (let i = 2; i < klines.length - 1; i++) {
+  for (let i = 2; i < klines.length; i++) {
     const candle1 = klines[i - 2];
     const candle2 = klines[i - 1];
     const candle3 = klines[i];
@@ -179,11 +179,16 @@ export function evaluateMarket(params: {
     details.push('❌ Tidak ada sapuan likuiditas (Sweep) baru terdeteksi');
   }
 
-  const lastHigh15m = Math.max(...klines15m.slice(-15, -3).map(k => k.high));
-  const lastLow15m = Math.min(...klines15m.slice(-15, -3).map(k => k.low));
-  const recentClose15m = klines15m[klines15m.length - 1].close;
-  const isMSSBullish = recentClose15m > lastHigh15m;
-  const isMSSBearish = recentClose15m < lastLow15m;
+  const mssWindow = klines15m.slice(-15, -3);
+  let isMSSBullish = false;
+  let isMSSBearish = false;
+  if (mssWindow.length >= 3) {
+    const lastHigh15m = Math.max(...mssWindow.map(k => k.high));
+    const lastLow15m = Math.min(...mssWindow.map(k => k.low));
+    const recentClose15m = klines15m[klines15m.length - 1].close;
+    isMSSBullish = recentClose15m > lastHigh15m;
+    isMSSBearish = recentClose15m < lastLow15m;
+  }
 
   if (isMSSBullish || isMSSBearish) {
     score += 1;
@@ -363,43 +368,51 @@ export function evaluateMarket(params: {
     const threatReasons: string[] = [];
     let isSevere = false;
 
-    if (activeTrade.action === 'LONG') {
-      const distanceToSl = currentPrice - activeTrade.stopLossPrice;
+    const isLong = activeTrade.action === 'LONG';
+    const distanceToSl = isLong
+      ? currentPrice - activeTrade.stopLossPrice
+      : activeTrade.stopLossPrice - currentPrice;
 
-      // 1. Level Bahaya Kritis: Jarak harga ke SL < $700
-      if (distanceToSl < 700) {
-        isSevere = true;
-        threatReasons.push(`🚨 Harga mendekati level Stop Loss BEP+ ($${activeTrade.stopLossPrice.toLocaleString()})! Sisa jarak: $${distanceToSl.toFixed(1)} poin.`);
-      }
+    // 1. Level Bahaya Kritis: Jarak harga ke SL < $700
+    if (distanceToSl < 700) {
+      isSevere = true;
+      threatReasons.push(`🚨 Harga mendekati level Stop Loss ($${activeTrade.stopLossPrice.toLocaleString()})! Sisa jarak: $${distanceToSl.toFixed(1)} poin.`);
+    }
 
-      // 2. Market Structure Shift Bearish di TF 15M
-      if (isMSSBearish) {
-        threatReasons.push(`📉 Terjadi Market Structure Shift (MSS) Bearish di TF 15M (Harga tembus swing low lokal).`);
-      }
+    // 2. Market Structure Shift melawan posisi
+    if (isLong && isMSSBearish) {
+      threatReasons.push(`📉 Terjadi Market Structure Shift (MSS) Bearish di TF 15M (Harga tembus swing low lokal).`);
+    } else if (!isLong && isMSSBullish) {
+      threatReasons.push(`📈 Terjadi Market Structure Shift (MSS) Bullish di TF 15M (Harga tembus swing high lokal).`);
+    }
 
-      // 3. Terdeteksi Bearish Sweep di TF 1H atau 4H
-      if (activeSweep && activeSweep.type === 'BEARISH_SWEEP') {
-        threatReasons.push(`🪡 Terdeteksi Bearish Sweep di TF ${activeSweep.timeframe} (Jarum penolakan ke $${activeSweep.wickPrice.toLocaleString()}).`);
-      }
+    // 3. Terdeteksi Sweep melawan posisi
+    if (isLong && activeSweep && activeSweep.type === 'BEARISH_SWEEP') {
+      threatReasons.push(`🪡 Terdeteksi Bearish Sweep di TF ${activeSweep.timeframe} (Jarum penolakan ke $${activeSweep.wickPrice.toLocaleString()}).`);
+    } else if (!isLong && activeSweep && activeSweep.type === 'BULLISH_SWEEP') {
+      threatReasons.push(`🪡 Terdeteksi Bullish Sweep di TF ${activeSweep.timeframe} (Jarum penolakan ke $${activeSweep.wickPrice.toLocaleString()}).`);
+    }
 
-      // 4. Momentum RSI 15M anjlok ekstrem
-      if (rsi15m <= 30) {
-        threatReasons.push(`⚡ Tekanan jual tinggi: RSI 15M anjlok ke angka ${rsi15m} (Jenuh jual lokal).`);
-      }
+    // 4. Momentum RSI ekstrem melawan posisi
+    if (isLong && rsi15m <= 30) {
+      threatReasons.push(`⚡ Tekanan jual tinggi: RSI 15M anjlok ke angka ${rsi15m} (Jenuh jual lokal).`);
+    } else if (!isLong && rsi15m >= 70) {
+      threatReasons.push(`⚡ Tekanan beli tinggi: RSI 15M pump ke angka ${rsi15m} (Jenuh beli lokal).`);
+    }
 
-      if (threatReasons.length > 0) {
-        threatWarning = {
-          severity: isSevere ? 'DANGER' : 'WARNING',
-          title: isSevere ? '🚨 BAHAYA: HARGA MENDEKATI STOP LOSS BEP+!' : '⚠️ PERINGATAN PASAR (POTENSI DUMP/PULLBACK)',
-          triggerReason: threatReasons[0],
-          reasons: threatReasons,
-          distanceToSl: Number(distanceToSl.toFixed(1)),
-          recommendations: {
-            hodlReason: `🛡️ <b>PILIHAN 1 (HODL DISIPLIN):</b> Stop Loss lu di $${activeTrade.stopLossPrice.toLocaleString()} sudah berstatus BEP+ Kebal Rugi. Jika penurunan ini hanya retest likuiditas sebelum rally lanjutan ke target TP $${activeTrade.takeProfitPrice.toLocaleString()}, posisi lu tetap utuh. Kalaupun tersentuh SL, modal lu 100% aman + profit minimum $${activeTrade.guaranteedMinProfitUsdt} USDT.`,
-            secureProfitReason: `💰 <b>PILIHAN 2 (SECURE CUAN SEKARANG):</b> Jika lu ingin mengunci floating profit saat ini (${activeTrade.floatingPercent >= 0 ? '+' : ''}${activeTrade.floatingPercent}% / ${activeTrade.floatingUsdt >= 0 ? '+' : ''}${activeTrade.floatingUsdt} USDT) sebelum terpangkas ke titik BEP, lu bisa tutup posisi sebagian atau penuh di Bitget sekarang.`
-          }
-        };
-      }
+    if (threatReasons.length > 0) {
+      const riskFreeLabel = activeTrade.isRiskFree ? 'BEP+ Kebal Rugi' : 'masih di bawah/di atas entri';
+      threatWarning = {
+        severity: isSevere ? 'DANGER' : 'WARNING',
+        title: isSevere ? '🚨 BAHAYA: HARGA MENDEKATI STOP LOSS!' : '⚠️ PERINGATAN PASAR (POTENSI PEMBALIKAN ARAH)',
+        triggerReason: threatReasons[0],
+        reasons: threatReasons,
+        distanceToSl: Number(distanceToSl.toFixed(1)),
+        recommendations: {
+          hodlReason: `🛡️ <b>PILIHAN 1 (HODL DISIPLIN):</b> Stop Loss lu di $${activeTrade.stopLossPrice.toLocaleString()} berstatus ${riskFreeLabel}. Jika pergerakan ini hanya retest likuiditas sebelum lanjut ke target TP $${activeTrade.takeProfitPrice.toLocaleString()}, posisi lu tetap utuh. Kalaupun tersentuh SL, ${activeTrade.isRiskFree ? 'modal lu 100% aman + profit minimum $' + activeTrade.guaranteedMinProfitUsdt + ' USDT' : 'kerugian terbatas sesuai risk plan'}.`,
+          secureProfitReason: `💰 <b>PILIHAN 2 (SECURE SEKARANG):</b> Jika lu ingin mengunci floating profit saat ini (${activeTrade.floatingPercent >= 0 ? '+' : ''}${activeTrade.floatingPercent}% / ${activeTrade.floatingUsdt >= 0 ? '+' : ''}${activeTrade.floatingUsdt} USDT), lu bisa tutup posisi sebagian atau penuh di Bitget sekarang.`
+        }
+      };
     }
   }
 

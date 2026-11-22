@@ -49,7 +49,7 @@ export async function runScan() {
     // Filter Anti-Spam Cerdas: Memastikan Telegram TIDAK DISPAM setiap 15 menit
     // Alert hanya terkirim jika: Ada perubahan trade, ancaman dump/MSS baru, milestone PnL, atau heartbeat 4 jam
     const state = loadRadarState();
-    const isForce = process.argv.includes('--force');
+    const isForce = process.argv.includes('--force') || process.argv.includes('--once');
     const { send, reason } = shouldSendAlert(analysis, state, isForce);
 
     if (send) {
