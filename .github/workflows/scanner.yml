@@ -1,0 +1,28 @@
+name: BTC Sentinel 24/7 Cloud Radar
+
+on:
+  schedule:
+    # Berjalan otomatis setiap 15 menit secara gratis di cloud GitHub (Zero Daemon)
+    - cron: '*/15 * * * *'
+  workflow_dispatch: # Tombol manual "Run workflow" di tab Actions GitHub
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Dependencies
+        run: npm install
+
+      - name: Execute BTC Futures Scanner
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN || '9237403078:AAHTtxqH5OxfzyVpJJji4G4OdVHe7hhtCK0' }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID || '2079693450' }}
+        run: npm run scan

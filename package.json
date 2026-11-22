@@ -1,0 +1,20 @@
+{
+  "name": "btc-sentinel-radar",
+  "version": "1.0.0",
+  "description": "Institutional Bitcoin Futures Intelligence Radar — Zero Dummy Data, FVG, Liquidity Sweeps & Grade A Setup Filter",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "scan": "tsx src/index.ts --once",
+    "dev": "tsx watch src/index.ts"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

@@ -1,0 +1,97 @@
+import { MarketAnalysis } from '../types/index.js';
+
+/**
+ * Format laporan analisa teknikal ke bentuk teks Telegram HTML yang profesional & rapi
+ */
+export function formatTelegramMessage(analysis: MarketAnalysis): string {
+  const gradeEmoji = analysis.grade === 'GRADE A' ? '🟢 <b>[GRADE A - TINGKAT TINGGI]</b>' :
+                     analysis.grade === 'GRADE B' ? '🟡 <b>[GRADE B - MENENGAH]</b>' :
+                     '🔴 <b>[GRADE C - TIDAK LAYAK]</b>';
+
+  const verdictEmoji = analysis.verdict.includes('LAYAK') ? '🔥' :
+                       analysis.verdict.includes('WAIT') ? '⏳' : '⛔';
+
+  let msg = `🚨 <b>BTC FUTURES INTELLIGENCE RADAR</b> 🚨\n`;
+  msg += `<i>Data Resmi Binance Futures Real-Time (Zero Dummy)</i>\n`;
+  msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
+  msg += `💰 <b>Harga BTC:</b> <code>$${analysis.currentPrice.toLocaleString('en-US', { minimumFractionDigits: 1 })}</code>\n`;
+  msg += `⏰ <b>Waktu:</b> ${analysis.timestamp} WIB\n`;
+  msg += `📊 <b>Status Skor:</b> ${analysis.score}/5 (${gradeEmoji})\n`;
+  msg += `📌 <b>Keputusan:</b> ${verdictEmoji} <b>${analysis.verdict}</b>\n\n`;
+
+  msg += `<b>🔍 Checklist Faktor Konfirmasi:</b>\n`;
+  for (const d of analysis.details) {
+    msg += `• ${d}\n`;
+  }
+
+  msg += `\n<b>📈 Data Indikator Utama:</b>\n`;
+  msg += `• RSI 15M: <code>${analysis.rsi15m}</code>\n`;
+  msg += `• RSI 4H:  <code>${analysis.rsi4h}</code>\n`;
+  msg += `• RSI 1D:  <code>${analysis.rsi1d}</code>\n`;
+
+  if (analysis.unmitigatedFVGs.length > 0) {
+    msg += `\n<b>🧲 Celah FVG Belum Termitigasi:</b>\n`;
+    for (const f of analysis.unmitigatedFVGs.slice(0, 2)) {
+      msg += `• ${f.type} FVG (${f.timeframe}): <code>$${f.bottom.toLocaleString()} - $${f.top.toLocaleString()}</code>\n`;
+    }
+  }
+
+  if (analysis.suggestedPlan) {
+    msg += `\n<b>📋 Rencana Eksekusi (Risk-Managed):</b>\n`;
+    msg += `• Arah: <b>${analysis.suggestedPlan.action}</b>\n`;
+    msg += `• Zona Entri: <code>${analysis.suggestedPlan.entryZone}</code>\n`;
+    msg += `• Stop Loss:  <code>${analysis.suggestedPlan.stopLoss}</code> (Wajib!)\n`;
+    msg += `• Target TP1: <code>${analysis.suggestedPlan.takeProfit1}</code>\n`;
+    msg += `• Target TP2: <code>${analysis.suggestedPlan.takeProfit2}</code>\n`;
+    msg += `• Rasio R:R:  <b>${analysis.suggestedPlan.riskReward}</b>\n`;
+  }
+
+  msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
+  msg += `<i>🛡️ Disiplin nomor satu. Jangan pernah trading tanpa Stop Loss!</i>`;
+
+  return msg;
+}
+
+/**
+ * Mengirim pesan ke Telegram menggunakan REST API native (Tanpa butuh daemon rumit)
+ */
+export async function sendTelegramAlert(message: string): Promise<boolean> {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chatId = process.env.TELEGRAM_CHAT_ID;
+
+  if (!token || token.trim() === '' || token.includes('your_bot_token')) {
+    console.log('\n⚠️ [TELEGRAM NOTICE]: TELEGRAM_BOT_TOKEN belum diisi di .env. Pesan dicetak ke console terminal saja.');
+    return false;
+  }
+
+  if (!chatId) {
+    console.error('❌ TELEGRAM_CHAT_ID belum diset di .env');
+    return false;
+  }
+
+  try {
+    const url = `https://api.telegram.org/bot${token}/sendMessage`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: message,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true
+      })
+    });
+
+    const data = await res.json() as any;
+    if (!data.ok) {
+      console.error('❌ Gagal kirim Telegram:', data.description);
+      return false;
+    }
+
+    console.log('✅ Berhasil mengirim sinyal alert ke Telegram!');
+    return true;
+  } catch (error: any) {
+    console.error('❌ Error koneksi Telegram:', error.message);
+    return false;
+  }
+}

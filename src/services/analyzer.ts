@@ -1,0 +1,288 @@
+import { Kline, FVG, SweepSignal, MarketAnalysis } from '../types/index.js';
+
+/**
+ * Menghitung RSI murni menggunakan rumus standar Wilder's Exponential Smoothing (sama persis dengan TradingView)
+ */
+export function calculateRSI(closes: number[], period: number = 14): number {
+  if (closes.length < period + 1) return 50;
+
+  let gains = 0;
+  let losses = 0;
+
+  for (let i = 1; i <= period; i++) {
+    const diff = closes[i] - closes[i - 1];
+    if (diff >= 0) gains += diff;
+    else losses += Math.abs(diff);
+  }
+
+  let avgGain = gains / period;
+  let avgLoss = losses / period;
+
+  for (let i = period + 1; i < closes.length; i++) {
+    const diff = closes[i] - closes[i - 1];
+    if (diff >= 0) {
+      avgGain = (avgGain * (period - 1) + diff) / period;
+      avgLoss = (avgLoss * (period - 1)) / period;
+    } else {
+      avgGain = (avgGain * (period - 1)) / period;
+      avgLoss = (avgLoss * (period - 1) + Math.abs(diff)) / period;
+    }
+  }
+
+  if (avgLoss === 0) return 100;
+  const rs = avgGain / avgLoss;
+  return Number((100 - (100 / (1 + rs))).toFixed(2));
+}
+
+/**
+ * Mendeteksi Fair Value Gap (FVG) yang masih aktif (belum termitigasi)
+ */
+export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
+  const fvgs: FVG[] = [];
+
+  for (let i = 2; i < klines.length - 1; i++) {
+    const candle1 = klines[i - 2];
+    const candle2 = klines[i - 1]; // Displacement candle
+    const candle3 = klines[i];
+
+    // Bullish FVG: High candle 1 di bawah Low candle 3
+    if (candle1.high < candle3.low) {
+      const top = candle3.low;
+      const bottom = candle1.high;
+
+      // Cek apakah celah ini sudah termitigasi oleh lilin-lilin setelahnya
+      let mitigated = false;
+      for (let j = i + 1; j < klines.length; j++) {
+        if (klines[j].low <= bottom) {
+          mitigated = true;
+          break;
+        }
+      }
+
+      if (!mitigated) {
+        fvgs.push({
+          type: 'BULLISH',
+          timeframe,
+          top: Number(top.toFixed(2)),
+          bottom: Number(bottom.toFixed(2)),
+          candleTime: candle2.openTime,
+          mitigated: false
+        });
+      }
+    }
+
+    // Bearish FVG: Low candle 1 di atas High candle 3
+    if (candle1.low > candle3.high) {
+      const top = candle1.low;
+      const bottom = candle3.high;
+
+      let mitigated = false;
+      for (let j = i + 1; j < klines.length; j++) {
+        if (klines[j].high >= top) {
+          mitigated = true;
+          break;
+        }
+      }
+
+      if (!mitigated) {
+        fvgs.push({
+          type: 'BEARISH',
+          timeframe,
+          top: Number(top.toFixed(2)),
+          bottom: Number(bottom.toFixed(2)),
+          candleTime: candle2.openTime,
+          mitigated: false
+        });
+      }
+    }
+  }
+
+  return fvgs.slice(-3); // Ambil 3 FVG aktif terdekat
+}
+
+/**
+ * Mendeteksi Sapuan Likuiditas (Liquidity Sweep / Pin Bar ekor panjang)
+ */
+export function detectSweep(klines: Kline[], timeframe: string): SweepSignal | null {
+  if (klines.length < 20) return null;
+
+  const recentCandles = klines.slice(-4); // Cek 4 lilin terakhir
+
+  for (const c of recentCandles) {
+    const bodySize = Math.abs(c.close - c.open);
+    const totalRange = c.high - c.low;
+    if (totalRange === 0) continue;
+
+    const lowerWick = Math.min(c.open, c.close) - c.low;
+    const upperWick = c.high - Math.max(c.open, c.close);
+
+    // Bullish Sweep: Ekor bawah minimal 2.2x ukuran bodi dan menyapu titik terendah
+    if (lowerWick >= bodySize * 2.2 && lowerWick >= totalRange * 0.55) {
+      return {
+        type: 'BULLISH_SWEEP',
+        wickPrice: c.low,
+        rejectionRatio: Number((lowerWick / (bodySize || 1)).toFixed(2)),
+        timeframe,
+        timestamp: c.openTime
+      };
+    }
+
+    // Bearish Sweep: Ekor atas minimal 2.2x ukuran bodi
+    if (upperWick >= bodySize * 2.2 && upperWick >= totalRange * 0.55) {
+      return {
+        type: 'BEARISH_SWEEP',
+        wickPrice: c.high,
+        rejectionRatio: Number((upperWick / (bodySize || 1)).toFixed(2)),
+        timeframe,
+        timestamp: c.openTime
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * MESIN EVALUASI GRADE A - C: Menganalisa 5 Faktor Konfirmasi Tanpa Data Dummy
+ */
+export function evaluateMarket(params: {
+  klines15m: Kline[];
+  klines1h: Kline[];
+  klines4h: Kline[];
+  klines1d: Kline[];
+  currentPrice: number;
+}): MarketAnalysis {
+  const { klines15m, klines1h, klines4h, klines1d, currentPrice } = params;
+
+  // 1. Hitung RSI Real
+  const rsi15m = calculateRSI(klines15m.map(k => k.close));
+  const rsi4h = calculateRSI(klines4h.map(k => k.close));
+  const rsi1d = calculateRSI(klines1d.map(k => k.close));
+
+  // 2. Deteksi FVG
+  const fvg15m = detectFVGs(klines15m, '15m');
+  const fvg1h = detectFVGs(klines1h, '1h');
+  const fvg4h = detectFVGs(klines4h, '4h');
+  const allFVGs = [...fvg4h, ...fvg1h, ...fvg15m];
+
+  // 3. Deteksi Sweep
+  const sweep15m = detectSweep(klines15m, '15m');
+  const sweep1h = detectSweep(klines1h, '1h');
+  const sweep4h = detectSweep(klines4h, '4h');
+  const activeSweep = sweep4h || sweep1h || sweep15m;
+
+  // 4. Checklist 5 Faktor Konfirmasi
+  const details: string[] = [];
+  let score = 0;
+
+  // Faktor 1: Zona Kunci HTF (High Timeframe Demand / Supply)
+  // Demand Area: $55,000 - $59,000 | Supply Area: $74,000 - $79,000
+  const inHTFDemand = currentPrice >= 54500 && currentPrice <= 59500;
+  const inHTFSupply = currentPrice >= 73500 && currentPrice <= 79000;
+  const nearHTFLevel = inHTFDemand || inHTFSupply;
+
+  if (nearHTFLevel) {
+    score += 1;
+    details.push(inHTFDemand ? '✅ Berada di High-Timeframe Demand Zone ($55k - $59k)' : '✅ Berada di High-Timeframe Supply Zone ($74k - $79k)');
+  } else {
+    details.push('❌ Harga berada di area nanggung (No Man\'s Land / Mid-Range)');
+  }
+
+  // Faktor 2: Sapuan Likuiditas (Liquidity Sweep)
+  const hasSweep = activeSweep !== null;
+  if (hasSweep) {
+    score += 1;
+    details.push(`✅ Terdeteksi ${activeSweep.type} di TF ${activeSweep.timeframe} (Jarum ke $${activeSweep.wickPrice.toLocaleString()})`);
+  } else {
+    details.push('❌ Tidak ada sapuan likuiditas (Sweep) baru terdeteksi');
+  }
+
+  // Faktor 3: Perubahan Struktur Pasar (MSS / CHoCH di TF 15m)
+  const lastHigh15m = Math.max(...klines15m.slice(-15, -3).map(k => k.high));
+  const recentClose15m = klines15m[klines15m.length - 1].close;
+  const isMSSBullish = recentClose15m > lastHigh15m;
+  if (isMSSBullish) {
+    score += 1;
+    details.push(`✅ Market Structure Shift (MSS) Bullish terkonfirmasi di TF 15M`);
+  } else {
+    details.push('❌ Struktur belum break level kunci (MSS belum lengkap)');
+  }
+
+  // Faktor 4: Konfluensi FVG yang Aktif
+  const activeFVGInRange = allFVGs.find(f => currentPrice >= f.bottom && currentPrice <= f.top);
+  const nearFVG = allFVGs.length > 0 && activeFVGInRange !== undefined;
+  if (nearFVG) {
+    score += 1;
+    details.push(`✅ Harga masuk celah magnet FVG ${activeFVGInRange.type} (${activeFVGInRange.timeframe}: $${activeFVGInRange.bottom} - $${activeFVGInRange.top})`);
+  } else if (allFVGs.length > 0) {
+    details.push(`ℹ️ FVG terdekat: ${allFVGs[0].type} (${allFVGs[0].timeframe}: $${allFVGs[0].bottom} - $${allFVGs[0].top})`);
+  } else {
+    details.push('❌ Tidak ada celah FVG segar di dekat harga');
+  }
+
+  // Faktor 5: Kondisi RSI Ekstrim atau Momentum
+  const isRSIExtreme = rsi4h <= 30 || rsi4h >= 70 || rsi15m <= 25 || rsi15m >= 75;
+  if (isRSIExtreme) {
+    score += 1;
+    details.push(`✅ Momentum Ekstrim: RSI 4H = ${rsi4h} / RSI 15M = ${rsi15m}`);
+  } else {
+    details.push(`ℹ️ Momentum Netral: RSI 4H = ${rsi4h} / RSI 15M = ${rsi15m}`);
+  }
+
+  // PENENTUAN GRADE
+  let grade: 'GRADE A' | 'GRADE B' | 'GRADE C' = 'GRADE C';
+  let verdict: 'LAYAK ENTRI (HIGH CONVICTION)' | 'WAIT & SEE (PERLU KONFIRMASI)' | 'JANGAN ENTRI (TIDAK LAYAK)' = 'JANGAN ENTRI (TIDAK LAYAK)';
+
+  if (score >= 4) {
+    grade = 'GRADE A';
+    verdict = 'LAYAK ENTRI (HIGH CONVICTION)';
+  } else if (score >= 2) {
+    grade = 'GRADE B';
+    verdict = 'WAIT & SEE (PERLU KONFIRMASI)';
+  } else {
+    grade = 'GRADE C';
+    verdict = 'JANGAN ENTRI (TIDAK LAYAK)';
+  }
+
+  // Susun Trading Plan jika Grade A atau Grade B
+  let suggestedPlan: MarketAnalysis['suggestedPlan'];
+  if (score >= 3) {
+    const isBull = recentClose15m > klines15m[0].open;
+    if (isBull) {
+      const sl = activeSweep ? activeSweep.wickPrice * 0.992 : currentPrice * 0.97;
+      const tp1 = currentPrice + (currentPrice - sl) * 2.5;
+      const tp2 = currentPrice + (currentPrice - sl) * 4.0;
+      suggestedPlan = {
+        action: 'LONG',
+        entryZone: `$${(currentPrice * 0.998).toFixed(1)} - $${currentPrice.toFixed(1)}`,
+        stopLoss: `$${sl.toFixed(1)}`,
+        takeProfit1: `$${tp1.toFixed(1)}`,
+        takeProfit2: `$${tp2.toFixed(1)}`,
+        riskReward: '1 : 3.2'
+      };
+    }
+  }
+
+  return {
+    symbol: 'BTCUSDT Perpetual Futures',
+    currentPrice,
+    timestamp: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }),
+    rsi4h,
+    rsi1d,
+    rsi15m,
+    unmitigatedFVGs: allFVGs,
+    activeSweep,
+    score,
+    grade,
+    verdict,
+    confirmations: {
+      htfZone: nearHTFLevel,
+      liquiditySweep: hasSweep,
+      mssStructure: isMSSBullish,
+      fvgAlignment: nearFVG,
+      rsiExtremeOrDiv: isRSIExtreme
+    },
+    details,
+    suggestedPlan
+  };
+}
