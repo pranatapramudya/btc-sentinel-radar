@@ -15,20 +15,34 @@ export function formatTelegramMessage(analysis: MarketAnalysis): string {
   msg += `<i>Data Resmi Binance Futures Real-Time (Zero Dummy)</i>\n`;
   msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
 
-  // KARTU POSISI AKTIF BITGET LU
+  // KARTU STATUS POSISI BITGET LU (OTOMATIS MENDETEKSI JIKA CLOSED TP / SL)
   if (analysis.activeTrade) {
     const t = analysis.activeTrade;
-    const pnlSign = t.floatingPoints >= 0 ? '+' : '';
-    const pnlEmoji = t.floatingPoints >= 0 ? '🟢' : '🔴';
-    const riskFreeBadge = t.isRiskFree ? '🛡️ <b>BEP+ KEBAL RUGI (Min +$' + t.guaranteedMinProfitUsdt + ' USDT)</b>' : '⚠️ SL Masih di Bawah Entri';
 
-    msg += `💼 <b>POSISI AKTIF BITGET LU:</b>\n`;
-    msg += `• Kontrak: <b>${t.pair} (${t.action} ${t.leverage}x Isolated)</b>\n`;
-    msg += `• Entri: <code>$${t.entryPrice.toLocaleString()}</code> ➡️ Sekarang: <code>$${analysis.currentPrice.toLocaleString('en-US', { minimumFractionDigits: 1 })}</code>\n`;
-    msg += `• Floating PnL: ${pnlEmoji} <b>${pnlSign}$${t.floatingPoints.toLocaleString()} Poin (${pnlSign}${t.floatingPercent}% / ${pnlSign}${t.floatingUsdt} USDT)</b>\n`;
-    msg += `• Stop Loss (SL): <code>$${t.stopLossPrice.toLocaleString()}</code> (${riskFreeBadge})\n`;
-    msg += `• Target TP: <code>$${t.takeProfitPrice.toLocaleString()}</code> (Sisa $${t.distanceToTp.toLocaleString()} lagi menuju +55.19%)\n`;
-    msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
+    if (t.status === 'TP_HIT') {
+      msg += `🎉🏆 <b>TARGET UTAMA TP $${t.takeProfitPrice.toLocaleString()} TERCAPAI!</b>\n`;
+      msg += `• Status: <b>CLOSED PROFIT (+55.19% CUAN MAKSIMAL)!</b> 💸\n`;
+      msg += `• Posisi otomatis ditutup Bitget di pucuk target.\n`;
+      msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
+    } else if (t.status === 'SL_HIT') {
+      msg += `🛡️ <b>SL BEP+ $${t.stopLossPrice.toLocaleString()} TERPICU (SAFE EXIT)!</b>\n`;
+      msg += `• Status: <b>CLOSED DI TITIK UNTUNG BEP+</b>\n`;
+      msg += `• Modal utuh 100% + cuan minimum terjamin (+$${t.guaranteedMinProfitUsdt} USDT).\n`;
+      msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
+    } else {
+      const pnlSign = t.floatingPoints >= 0 ? '+' : '';
+      const pnlEmoji = t.floatingPoints >= 0 ? '🟢' : '🔴';
+      const riskFreeBadge = t.isRiskFree ? `🛡️ <b>BEP+ KEBAL RUGI (Min +$${t.guaranteedMinProfitUsdt} USDT)</b>` : '⚠️ SL Masih di Bawah Entri';
+
+      msg += `💼 <b>POSISI AKTIF BITGET LU:</b>\n`;
+      msg += `• Kontrak: <b>${t.pair} (${t.action} ${t.leverage}x Isolated)</b>\n`;
+      msg += `• Status: 🔄 <b>SEDANG BERJALAN (ACTIVE)</b>\n`;
+      msg += `• Entri: <code>$${t.entryPrice.toLocaleString()}</code> ➡️ Sekarang: <code>$${analysis.currentPrice.toLocaleString('en-US', { minimumFractionDigits: 1 })}</code>\n`;
+      msg += `• Floating PnL: ${pnlEmoji} <b>${pnlSign}$${t.floatingPoints.toLocaleString()} Poin (${pnlSign}${t.floatingPercent}% / ${pnlSign}${t.floatingUsdt} USDT)</b>\n`;
+      msg += `• Stop Loss (SL): <code>$${t.stopLossPrice.toLocaleString()}</code> (${riskFreeBadge})\n`;
+      msg += `• Target TP: <code>$${t.takeProfitPrice.toLocaleString()}</code> (Sisa $${t.distanceToTp.toLocaleString()} lagi menuju +55.19%)\n`;
+      msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
+    }
   }
 
   msg += `💰 <b>Harga BTC:</b> <code>$${analysis.currentPrice.toLocaleString('en-US', { minimumFractionDigits: 1 })}</code>\n`;

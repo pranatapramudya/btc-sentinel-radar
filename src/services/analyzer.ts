@@ -1,8 +1,5 @@
 import { Kline, FVG, SweepSignal, MarketAnalysis, ActiveTradeStatus } from '../types/index.js';
 
-/**
- * Menghitung RSI murni menggunakan rumus standar Wilder's Exponential Smoothing (sama persis dengan TradingView)
- */
 export function calculateRSI(closes: number[], period: number = 14): number {
   if (closes.length < period + 1) return 50;
 
@@ -34,9 +31,6 @@ export function calculateRSI(closes: number[], period: number = 14): number {
   return Number((100 - (100 / (1 + rs))).toFixed(2));
 }
 
-/**
- * Mendeteksi Fair Value Gap (FVG) yang masih aktif (belum termitigasi)
- */
 export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
   const fvgs: FVG[] = [];
 
@@ -45,7 +39,6 @@ export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
     const candle2 = klines[i - 1];
     const candle3 = klines[i];
 
-    // Bullish FVG
     if (candle1.high < candle3.low) {
       const top = candle3.low;
       const bottom = candle1.high;
@@ -70,7 +63,6 @@ export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
       }
     }
 
-    // Bearish FVG
     if (candle1.low > candle3.high) {
       const top = candle1.low;
       const bottom = candle3.high;
@@ -99,9 +91,6 @@ export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
   return fvgs.slice(-3);
 }
 
-/**
- * Mendeteksi Sapuan Likuiditas (Liquidity Sweep / Pin Bar ekor panjang)
- */
 export function detectSweep(klines: Kline[], timeframe: string): SweepSignal | null {
   if (klines.length < 20) return null;
 
@@ -139,9 +128,6 @@ export function detectSweep(klines: Kline[], timeframe: string): SweepSignal | n
   return null;
 }
 
-/**
- * MESIN EVALUASI GRADE A - C DUA ARAH & TRACKER POSISI AKTIF BITGET
- */
 export function evaluateMarket(params: {
   klines15m: Kline[];
   klines1h: Kline[];
@@ -156,7 +142,7 @@ export function evaluateMarket(params: {
   const rsi4h = calculateRSI(klines4h.map(k => k.close));
   const rsi1d = calculateRSI(klines1d.map(k => k.close));
 
-  // 2. FVG & Sweep Dua Arah
+  // 2. FVG & Sweep
   const fvg15m = detectFVGs(klines15m, '15m');
   const fvg1h = detectFVGs(klines1h, '1h');
   const fvg4h = detectFVGs(klines4h, '4h');
@@ -171,7 +157,6 @@ export function evaluateMarket(params: {
   const details: string[] = [];
   let score = 0;
 
-  // Faktor 1: Zona Kunci HTF
   const inHTFDemand = currentPrice >= 54500 && currentPrice <= 61500;
   const inHTFSupply = currentPrice >= 73500 && currentPrice <= 79000;
   const nearHTFLevel = inHTFDemand || inHTFSupply;
@@ -183,7 +168,6 @@ export function evaluateMarket(params: {
     details.push('❌ Harga berada di area nanggung (Mid-Range)');
   }
 
-  // Faktor 2: Sapuan Likuiditas
   const hasSweep = activeSweep !== null;
   if (hasSweep) {
     score += 1;
@@ -193,7 +177,6 @@ export function evaluateMarket(params: {
     details.push('❌ Tidak ada sapuan likuiditas (Sweep) baru terdeteksi');
   }
 
-  // Faktor 3: MSS di TF 15M
   const lastHigh15m = Math.max(...klines15m.slice(-15, -3).map(k => k.high));
   const lastLow15m = Math.min(...klines15m.slice(-15, -3).map(k => k.low));
   const recentClose15m = klines15m[klines15m.length - 1].close;
@@ -207,7 +190,6 @@ export function evaluateMarket(params: {
     details.push('❌ Struktur belum break level kunci (MSS belum lengkap)');
   }
 
-  // Faktor 4: Konfluensi FVG
   const activeFVGInRange = allFVGs.find(f => currentPrice >= f.bottom && currentPrice <= f.top);
   const nearFVG = allFVGs.length > 0 && activeFVGInRange !== undefined;
   if (nearFVG) {
@@ -219,7 +201,6 @@ export function evaluateMarket(params: {
     details.push('❌ Tidak ada celah FVG segar di dekat harga');
   }
 
-  // Faktor 5: RSI Ekstrim
   const isRSIExtreme = rsi4h <= 32 || rsi4h >= 68 || rsi15m <= 25 || rsi15m >= 75;
   if (isRSIExtreme) {
     score += 1;
@@ -229,7 +210,6 @@ export function evaluateMarket(params: {
     details.push(`ℹ️ Momentum Netral: RSI 4H = ${rsi4h} / RSI 15M = ${rsi15m}`);
   }
 
-  // PENENTUAN GRADE
   let grade: 'GRADE A' | 'GRADE B' | 'GRADE C' = 'GRADE C';
   let verdict: 'LAYAK ENTRI (HIGH CONVICTION)' | 'WAIT & SEE (PERLU KONFIRMASI)' | 'JANGAN ENTRI (TIDAK LAYAK)' = 'JANGAN ENTRI (TIDAK LAYAK)';
 
@@ -244,9 +224,7 @@ export function evaluateMarket(params: {
     verdict = 'JANGAN ENTRI (TIDAK LAYAK)';
   }
 
-  // ==========================================
-  // KALKULATOR SETUP R:R
-  // ==========================================
+  // Setup R:R
   let isLongBias = true;
   if (activeSweep) {
     isLongBias = activeSweep.type === 'BULLISH_SWEEP';
@@ -294,15 +272,19 @@ export function evaluateMarket(params: {
     };
   }
 
-  // ==========================================
-  // SINKRONISASI POSISI AKTIF BITGET LU
-  // ==========================================
-  // Posisi Riil: BTCUSDT Long 2x @ $58,060, SL: $58,500, TP: $74,084, Size: 0.0002 BTC
+  // SINKRONISASI & DETEKTOR OTOMATIS STATUS POSISI AKTIF (RUNNING / TP_HIT / SL_HIT)
   const entryPrice = parseFloat(process.env.ACTIVE_TRADE_ENTRY || '58060');
   const slPrice = parseFloat(process.env.ACTIVE_TRADE_SL || '58500');
   const tpPrice = parseFloat(process.env.ACTIVE_TRADE_TP || '74084');
   const leverage = parseFloat(process.env.ACTIVE_TRADE_LEVERAGE || '2');
   const sizeBtc = parseFloat(process.env.ACTIVE_TRADE_SIZE || '0.0002');
+
+  let status: 'RUNNING' | 'TP_HIT' | 'SL_HIT' = 'RUNNING';
+  if (currentPrice >= tpPrice) {
+    status = 'TP_HIT';
+  } else if (currentPrice <= slPrice) {
+    status = 'SL_HIT';
+  }
 
   const floatingPoints = currentPrice - entryPrice;
   const floatingPercent = Number(((floatingPoints / entryPrice) * 100 * leverage).toFixed(2));
@@ -314,6 +296,7 @@ export function evaluateMarket(params: {
   const activeTrade: ActiveTradeStatus = {
     pair: 'BTCUSDT Perpetual Futures',
     action: 'LONG',
+    status,
     leverage,
     entryPrice,
     stopLossPrice: slPrice,

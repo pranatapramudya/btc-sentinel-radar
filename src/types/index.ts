@@ -28,6 +28,7 @@ export interface SweepSignal {
 export interface ActiveTradeStatus {
   pair: string;
   action: 'LONG' | 'SHORT';
+  status: 'RUNNING' | 'TP_HIT' | 'SL_HIT';
   leverage: number;
   entryPrice: number;
   stopLossPrice: number;
