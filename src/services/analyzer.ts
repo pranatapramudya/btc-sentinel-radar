@@ -1,4 +1,4 @@
-import { Kline, FVG, SweepSignal, MarketAnalysis } from '../types/index.js';
+import { Kline, FVG, SweepSignal, MarketAnalysis, ActiveTradeStatus } from '../types/index.js';
 
 /**
  * Menghitung RSI murni menggunakan rumus standar Wilder's Exponential Smoothing (sama persis dengan TradingView)
@@ -45,7 +45,7 @@ export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
     const candle2 = klines[i - 1];
     const candle3 = klines[i];
 
-    // Bullish FVG: High candle 1 di bawah Low candle 3
+    // Bullish FVG
     if (candle1.high < candle3.low) {
       const top = candle3.low;
       const bottom = candle1.high;
@@ -70,7 +70,7 @@ export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
       }
     }
 
-    // Bearish FVG: Low candle 1 di atas High candle 3
+    // Bearish FVG
     if (candle1.low > candle3.high) {
       const top = candle1.low;
       const bottom = candle3.high;
@@ -140,7 +140,7 @@ export function detectSweep(klines: Kline[], timeframe: string): SweepSignal | n
 }
 
 /**
- * MESIN EVALUASI GRADE A - C DUA ARAH (BUY / LONG & SHORT)
+ * MESIN EVALUASI GRADE A - C DUA ARAH & TRACKER POSISI AKTIF BITGET
  */
 export function evaluateMarket(params: {
   klines15m: Kline[];
@@ -171,7 +171,7 @@ export function evaluateMarket(params: {
   const details: string[] = [];
   let score = 0;
 
-  // Faktor 1: Zona Kunci HTF (Demand vs Supply)
+  // Faktor 1: Zona Kunci HTF
   const inHTFDemand = currentPrice >= 54500 && currentPrice <= 61500;
   const inHTFSupply = currentPrice >= 73500 && currentPrice <= 79000;
   const nearHTFLevel = inHTFDemand || inHTFSupply;
@@ -183,7 +183,7 @@ export function evaluateMarket(params: {
     details.push('❌ Harga berada di area nanggung (Mid-Range)');
   }
 
-  // Faktor 2: Sapuan Likuiditas Dua Arah
+  // Faktor 2: Sapuan Likuiditas
   const hasSweep = activeSweep !== null;
   if (hasSweep) {
     score += 1;
@@ -193,7 +193,7 @@ export function evaluateMarket(params: {
     details.push('❌ Tidak ada sapuan likuiditas (Sweep) baru terdeteksi');
   }
 
-  // Faktor 3: MSS di TF 15M Dua Arah
+  // Faktor 3: MSS di TF 15M
   const lastHigh15m = Math.max(...klines15m.slice(-15, -3).map(k => k.high));
   const lastLow15m = Math.min(...klines15m.slice(-15, -3).map(k => k.low));
   const recentClose15m = klines15m[klines15m.length - 1].close;
@@ -219,7 +219,7 @@ export function evaluateMarket(params: {
     details.push('❌ Tidak ada celah FVG segar di dekat harga');
   }
 
-  // Faktor 5: RSI Ekstrim Dua Arah
+  // Faktor 5: RSI Ekstrim
   const isRSIExtreme = rsi4h <= 32 || rsi4h >= 68 || rsi15m <= 25 || rsi15m >= 75;
   if (isRSIExtreme) {
     score += 1;
@@ -245,7 +245,7 @@ export function evaluateMarket(params: {
   }
 
   // ==========================================
-  // PENENTUAN BIAS ARAH OTOMATIS: BUY vs SHORT
+  // KALKULATOR SETUP R:R
   // ==========================================
   let isLongBias = true;
   if (activeSweep) {
@@ -261,7 +261,6 @@ export function evaluateMarket(params: {
   let suggestedPlan: MarketAnalysis['suggestedPlan'];
 
   if (isLongBias) {
-    // SETUP BUY (LONG)
     const lowestWick = activeSweep && activeSweep.type === 'BULLISH_SWEEP' ? activeSweep.wickPrice : Math.min(...klines4h.slice(-10).map(k => k.low));
     const slPrice = Math.min(lowestWick * 0.992, currentPrice - 2500);
     const risk = currentPrice - slPrice;
@@ -278,7 +277,6 @@ export function evaluateMarket(params: {
       riskReward: `1 : ${rrRatio} (Risk $${risk.toFixed(0)} / Target +$${(risk * 3.5).toFixed(0)})`
     };
   } else {
-    // SETUP SHORT (JUAL)
     const highestWick = activeSweep && activeSweep.type === 'BEARISH_SWEEP' ? activeSweep.wickPrice : Math.max(...klines4h.slice(-10).map(k => k.high));
     const slPrice = Math.max(highestWick * 1.008, currentPrice + 2500);
     const risk = slPrice - currentPrice;
@@ -295,6 +293,40 @@ export function evaluateMarket(params: {
       riskReward: `1 : ${rrRatio} (Risk $${risk.toFixed(0)} / Target +$${(risk * 3.5).toFixed(0)})`
     };
   }
+
+  // ==========================================
+  // SINKRONISASI POSISI AKTIF BITGET LU
+  // ==========================================
+  // Posisi Riil: BTCUSDT Long 2x @ $58,060, SL: $58,500, TP: $74,084, Size: 0.0002 BTC
+  const entryPrice = parseFloat(process.env.ACTIVE_TRADE_ENTRY || '58060');
+  const slPrice = parseFloat(process.env.ACTIVE_TRADE_SL || '58500');
+  const tpPrice = parseFloat(process.env.ACTIVE_TRADE_TP || '74084');
+  const leverage = parseFloat(process.env.ACTIVE_TRADE_LEVERAGE || '2');
+  const sizeBtc = parseFloat(process.env.ACTIVE_TRADE_SIZE || '0.0002');
+
+  const floatingPoints = currentPrice - entryPrice;
+  const floatingPercent = Number(((floatingPoints / entryPrice) * 100 * leverage).toFixed(2));
+  const floatingUsdt = Number((floatingPoints * sizeBtc).toFixed(4));
+  const distanceToTp = Number((tpPrice - currentPrice).toFixed(1));
+  const isRiskFree = slPrice >= entryPrice;
+  const guaranteedMinProfitUsdt = Number(((slPrice - entryPrice) * sizeBtc).toFixed(4));
+
+  const activeTrade: ActiveTradeStatus = {
+    pair: 'BTCUSDT Perpetual Futures',
+    action: 'LONG',
+    leverage,
+    entryPrice,
+    stopLossPrice: slPrice,
+    takeProfitPrice: tpPrice,
+    sizeBtc,
+    currentPrice,
+    floatingPoints: Number(floatingPoints.toFixed(1)),
+    floatingPercent,
+    floatingUsdt,
+    distanceToTp,
+    isRiskFree,
+    guaranteedMinProfitUsdt
+  };
 
   return {
     symbol: 'BTCUSDT Perpetual Futures',
@@ -316,6 +348,7 @@ export function evaluateMarket(params: {
       rsiExtremeOrDiv: isRSIExtreme
     },
     details,
-    suggestedPlan
+    suggestedPlan,
+    activeTrade
   };
 }

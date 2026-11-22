@@ -25,6 +25,23 @@ export interface SweepSignal {
   timestamp: number;
 }
 
+export interface ActiveTradeStatus {
+  pair: string;
+  action: 'LONG' | 'SHORT';
+  leverage: number;
+  entryPrice: number;
+  stopLossPrice: number;
+  takeProfitPrice: number;
+  sizeBtc: number;
+  currentPrice: number;
+  floatingPoints: number;
+  floatingPercent: number;
+  floatingUsdt: number;
+  distanceToTp: number;
+  isRiskFree: boolean;
+  guaranteedMinProfitUsdt: number;
+}
+
 export interface MarketAnalysis {
   symbol: string;
   currentPrice: number;
@@ -53,4 +70,5 @@ export interface MarketAnalysis {
     takeProfit2: string;
     riskReward: string;
   };
+  activeTrade?: ActiveTradeStatus;
 }
