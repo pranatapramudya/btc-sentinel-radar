@@ -42,7 +42,7 @@ export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
 
   for (let i = 2; i < klines.length - 1; i++) {
     const candle1 = klines[i - 2];
-    const candle2 = klines[i - 1]; // Displacement candle
+    const candle2 = klines[i - 1];
     const candle3 = klines[i];
 
     // Bullish FVG: High candle 1 di bawah Low candle 3
@@ -50,7 +50,6 @@ export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
       const top = candle3.low;
       const bottom = candle1.high;
 
-      // Cek apakah celah ini sudah termitigasi oleh lilin-lilin setelahnya
       let mitigated = false;
       for (let j = i + 1; j < klines.length; j++) {
         if (klines[j].low <= bottom) {
@@ -97,7 +96,7 @@ export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
     }
   }
 
-  return fvgs.slice(-3); // Ambil 3 FVG aktif terdekat
+  return fvgs.slice(-3);
 }
 
 /**
@@ -106,7 +105,7 @@ export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
 export function detectSweep(klines: Kline[], timeframe: string): SweepSignal | null {
   if (klines.length < 20) return null;
 
-  const recentCandles = klines.slice(-4); // Cek 4 lilin terakhir
+  const recentCandles = klines.slice(-4);
 
   for (const c of recentCandles) {
     const bodySize = Math.abs(c.close - c.open);
@@ -116,7 +115,6 @@ export function detectSweep(klines: Kline[], timeframe: string): SweepSignal | n
     const lowerWick = Math.min(c.open, c.close) - c.low;
     const upperWick = c.high - Math.max(c.open, c.close);
 
-    // Bullish Sweep: Ekor bawah minimal 2.2x ukuran bodi dan menyapu titik terendah
     if (lowerWick >= bodySize * 2.2 && lowerWick >= totalRange * 0.55) {
       return {
         type: 'BULLISH_SWEEP',
@@ -127,7 +125,6 @@ export function detectSweep(klines: Kline[], timeframe: string): SweepSignal | n
       };
     }
 
-    // Bearish Sweep: Ekor atas minimal 2.2x ukuran bodi
     if (upperWick >= bodySize * 2.2 && upperWick >= totalRange * 0.55) {
       return {
         type: 'BEARISH_SWEEP',
@@ -143,7 +140,7 @@ export function detectSweep(klines: Kline[], timeframe: string): SweepSignal | n
 }
 
 /**
- * MESIN EVALUASI GRADE A - C: Menganalisa 5 Faktor Konfirmasi Tanpa Data Dummy
+ * MESIN EVALUASI GRADE A - C & KALKULATOR SETUP R:R (SL & TP PRESISI)
  */
 export function evaluateMarket(params: {
   klines15m: Kline[];
@@ -154,41 +151,39 @@ export function evaluateMarket(params: {
 }): MarketAnalysis {
   const { klines15m, klines1h, klines4h, klines1d, currentPrice } = params;
 
-  // 1. Hitung RSI Real
+  // 1. Indikator
   const rsi15m = calculateRSI(klines15m.map(k => k.close));
   const rsi4h = calculateRSI(klines4h.map(k => k.close));
   const rsi1d = calculateRSI(klines1d.map(k => k.close));
 
-  // 2. Deteksi FVG
+  // 2. FVG & Sweep
   const fvg15m = detectFVGs(klines15m, '15m');
   const fvg1h = detectFVGs(klines1h, '1h');
   const fvg4h = detectFVGs(klines4h, '4h');
   const allFVGs = [...fvg4h, ...fvg1h, ...fvg15m];
 
-  // 3. Deteksi Sweep
   const sweep15m = detectSweep(klines15m, '15m');
   const sweep1h = detectSweep(klines1h, '1h');
   const sweep4h = detectSweep(klines4h, '4h');
   const activeSweep = sweep4h || sweep1h || sweep15m;
 
-  // 4. Checklist 5 Faktor Konfirmasi
+  // 3. Checklist Faktor Konfirmasi
   const details: string[] = [];
   let score = 0;
 
-  // Faktor 1: Zona Kunci HTF (High Timeframe Demand / Supply)
-  // Demand Area: $55,000 - $59,000 | Supply Area: $74,000 - $79,000
-  const inHTFDemand = currentPrice >= 54500 && currentPrice <= 59500;
+  // Faktor 1: Zona Kunci HTF
+  const inHTFDemand = currentPrice >= 54500 && currentPrice <= 61500;
   const inHTFSupply = currentPrice >= 73500 && currentPrice <= 79000;
   const nearHTFLevel = inHTFDemand || inHTFSupply;
 
   if (nearHTFLevel) {
     score += 1;
-    details.push(inHTFDemand ? '✅ Berada di High-Timeframe Demand Zone ($55k - $59k)' : '✅ Berada di High-Timeframe Supply Zone ($74k - $79k)');
+    details.push(inHTFDemand ? '✅ Berada di Area Akumulasi Demand ($55k - $61.5k)' : '✅ Berada di Area Distribusi Supply ($74k - $79k)');
   } else {
-    details.push('❌ Harga berada di area nanggung (No Man\'s Land / Mid-Range)');
+    details.push('❌ Harga berada di area nanggung (Mid-Range)');
   }
 
-  // Faktor 2: Sapuan Likuiditas (Liquidity Sweep)
+  // Faktor 2: Sapuan Likuiditas
   const hasSweep = activeSweep !== null;
   if (hasSweep) {
     score += 1;
@@ -197,7 +192,7 @@ export function evaluateMarket(params: {
     details.push('❌ Tidak ada sapuan likuiditas (Sweep) baru terdeteksi');
   }
 
-  // Faktor 3: Perubahan Struktur Pasar (MSS / CHoCH di TF 15m)
+  // Faktor 3: MSS di TF 15M
   const lastHigh15m = Math.max(...klines15m.slice(-15, -3).map(k => k.high));
   const recentClose15m = klines15m[klines15m.length - 1].close;
   const isMSSBullish = recentClose15m > lastHigh15m;
@@ -208,20 +203,20 @@ export function evaluateMarket(params: {
     details.push('❌ Struktur belum break level kunci (MSS belum lengkap)');
   }
 
-  // Faktor 4: Konfluensi FVG yang Aktif
+  // Faktor 4: Konfluensi FVG
   const activeFVGInRange = allFVGs.find(f => currentPrice >= f.bottom && currentPrice <= f.top);
   const nearFVG = allFVGs.length > 0 && activeFVGInRange !== undefined;
   if (nearFVG) {
     score += 1;
-    details.push(`✅ Harga masuk celah magnet FVG ${activeFVGInRange.type} (${activeFVGInRange.timeframe}: $${activeFVGInRange.bottom} - $${activeFVGInRange.top})`);
+    details.push(`✅ Masuk celah magnet FVG ${activeFVGInRange.type} (${activeFVGInRange.timeframe}: $${activeFVGInRange.bottom} - $${activeFVGInRange.top})`);
   } else if (allFVGs.length > 0) {
     details.push(`ℹ️ FVG terdekat: ${allFVGs[0].type} (${allFVGs[0].timeframe}: $${allFVGs[0].bottom} - $${allFVGs[0].top})`);
   } else {
     details.push('❌ Tidak ada celah FVG segar di dekat harga');
   }
 
-  // Faktor 5: Kondisi RSI Ekstrim atau Momentum
-  const isRSIExtreme = rsi4h <= 30 || rsi4h >= 70 || rsi15m <= 25 || rsi15m >= 75;
+  // Faktor 5: RSI Ekstrim
+  const isRSIExtreme = rsi4h <= 32 || rsi4h >= 68 || rsi15m <= 25 || rsi15m >= 75;
   if (isRSIExtreme) {
     score += 1;
     details.push(`✅ Momentum Ekstrim: RSI 4H = ${rsi4h} / RSI 15M = ${rsi15m}`);
@@ -244,23 +239,47 @@ export function evaluateMarket(params: {
     verdict = 'JANGAN ENTRI (TIDAK LAYAK)';
   }
 
-  // Susun Trading Plan jika Grade A atau Grade B
+  // ==========================================
+  // KALKULATOR SETUP R:R INSTITUSIONAL OTOMATIS
+  // ==========================================
+  // Selalu susun Setup Rencana Trading yang jelas (Entry, SL, TP1, TP2, R:R)
+  const isLongBias = currentPrice < 68000;
   let suggestedPlan: MarketAnalysis['suggestedPlan'];
-  if (score >= 3) {
-    const isBull = recentClose15m > klines15m[0].open;
-    if (isBull) {
-      const sl = activeSweep ? activeSweep.wickPrice * 0.992 : currentPrice * 0.97;
-      const tp1 = currentPrice + (currentPrice - sl) * 2.5;
-      const tp2 = currentPrice + (currentPrice - sl) * 4.0;
-      suggestedPlan = {
-        action: 'LONG',
-        entryZone: `$${(currentPrice * 0.998).toFixed(1)} - $${currentPrice.toFixed(1)}`,
-        stopLoss: `$${sl.toFixed(1)}`,
-        takeProfit1: `$${tp1.toFixed(1)}`,
-        takeProfit2: `$${tp2.toFixed(1)}`,
-        riskReward: '1 : 3.2'
-      };
-    }
+
+  if (isLongBias) {
+    // Setup LONG: SL di bawah jarum sweep atau support demand terdekat
+    const lowestWick = activeSweep && activeSweep.type === 'BULLISH_SWEEP' ? activeSweep.wickPrice : Math.min(...klines4h.slice(-10).map(k => k.low));
+    const slPrice = Math.min(lowestWick * 0.992, currentPrice - 2500);
+    const risk = currentPrice - slPrice;
+    const tp1Price = currentPrice + risk * 1.8;
+    const tp2Price = currentPrice + risk * 3.5;
+    const rrRatio = (risk > 0) ? (3.5).toFixed(1) : '3.0';
+
+    suggestedPlan = {
+      action: 'LONG',
+      entryZone: `$${(currentPrice * 0.995).toFixed(1)} - $${currentPrice.toFixed(1)}`,
+      stopLoss: `$${slPrice.toFixed(1)} (Di bawah Swing Low)`,
+      takeProfit1: `$${tp1Price.toFixed(1)} (Target R:R 1:1.8)`,
+      takeProfit2: `$${tp2Price.toFixed(1)} (Target Utama R:R 1:3.5)`,
+      riskReward: `1 : ${rrRatio} (Risk $${risk.toFixed(0)} / Target +$${(risk * 3.5).toFixed(0)})`
+    };
+  } else {
+    // Setup SHORT: SL di atas supply
+    const highestWick = activeSweep && activeSweep.type === 'BEARISH_SWEEP' ? activeSweep.wickPrice : Math.max(...klines4h.slice(-10).map(k => k.high));
+    const slPrice = Math.max(highestWick * 1.008, currentPrice + 2500);
+    const risk = slPrice - currentPrice;
+    const tp1Price = currentPrice - risk * 1.8;
+    const tp2Price = currentPrice - risk * 3.5;
+    const rrRatio = (risk > 0) ? (3.5).toFixed(1) : '3.0';
+
+    suggestedPlan = {
+      action: 'SHORT',
+      entryZone: `$${currentPrice.toFixed(1)} - $${(currentPrice * 1.005).toFixed(1)}`,
+      stopLoss: `$${slPrice.toFixed(1)} (Di atas Swing High)`,
+      takeProfit1: `$${tp1Price.toFixed(1)} (Target R:R 1:1.8)`,
+      takeProfit2: `$${tp2Price.toFixed(1)} (Target Utama R:R 1:3.5)`,
+      riskReward: `1 : ${rrRatio} (Risk $${risk.toFixed(0)} / Target +$${(risk * 3.5).toFixed(0)})`
+    };
   }
 
   return {

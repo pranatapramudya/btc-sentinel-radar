@@ -30,20 +30,20 @@ export function formatTelegramMessage(analysis: MarketAnalysis): string {
   msg += `• RSI 1D:  <code>${analysis.rsi1d}</code>\n`;
 
   if (analysis.unmitigatedFVGs.length > 0) {
-    msg += `\n<b>🧲 Celah FVG Belum Termitigasi:</b>\n`;
+    msg += `\n<b>🧲 Celah FVG Magnet Terdekat:</b>\n`;
     for (const f of analysis.unmitigatedFVGs.slice(0, 2)) {
       msg += `• ${f.type} FVG (${f.timeframe}): <code>$${f.bottom.toLocaleString()} - $${f.top.toLocaleString()}</code>\n`;
     }
   }
 
   if (analysis.suggestedPlan) {
-    msg += `\n<b>📋 Rencana Eksekusi (Risk-Managed):</b>\n`;
-    msg += `• Arah: <b>${analysis.suggestedPlan.action}</b>\n`;
+    msg += `\n<b>📋 SETUP TRADING & RISK MANAGEMENT (R:R):</b>\n`;
+    msg += `• Bias Aksi: <b>${analysis.suggestedPlan.action}</b>\n`;
     msg += `• Zona Entri: <code>${analysis.suggestedPlan.entryZone}</code>\n`;
-    msg += `• Stop Loss:  <code>${analysis.suggestedPlan.stopLoss}</code> (Wajib!)\n`;
-    msg += `• Target TP1: <code>${analysis.suggestedPlan.takeProfit1}</code>\n`;
-    msg += `• Target TP2: <code>${analysis.suggestedPlan.takeProfit2}</code>\n`;
-    msg += `• Rasio R:R:  <b>${analysis.suggestedPlan.riskReward}</b>\n`;
+    msg += `• <b>Stop Loss (SL):</b> <code>${analysis.suggestedPlan.stopLoss}</code> 🛡️\n`;
+    msg += `• <b>Target TP 1:</b> <code>${analysis.suggestedPlan.takeProfit1}</code>\n`;
+    msg += `• <b>Target TP 2:</b> <code>${analysis.suggestedPlan.takeProfit2}</code>\n`;
+    msg += `• <b>Rasio Risk:Reward:</b> 🎯 <b>${analysis.suggestedPlan.riskReward}</b>\n`;
   }
 
   msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
@@ -53,7 +53,7 @@ export function formatTelegramMessage(analysis: MarketAnalysis): string {
 }
 
 /**
- * Mengirim pesan ke Telegram menggunakan REST API native (Tanpa butuh daemon rumit)
+ * Mengirim pesan ke Telegram menggunakan REST API native
  */
 export async function sendTelegramAlert(message: string): Promise<boolean> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
