@@ -95,10 +95,11 @@ export function detectFVGs(klines: Kline[], timeframe: string): FVG[] {
   return fvgs.slice(-3);
 }
 
-export function detectSweep(klines: Kline[], timeframe: string): SweepSignal | null {
+export function detectSweep(klines: Kline[], timeframe: string, currentPrice?: number): SweepSignal | null {
   if (klines.length < 20) return null;
 
-  const recentCandles = klines.slice(-4);
+  // Prioritaskan candle PALING BARU (reverse)
+  const recentCandles = klines.slice(-4).reverse();
 
   for (const c of recentCandles) {
     const bodySize = Math.abs(c.close - c.open);
@@ -108,24 +109,32 @@ export function detectSweep(klines: Kline[], timeframe: string): SweepSignal | n
     const lowerWick = Math.min(c.open, c.close) - c.low;
     const upperWick = c.high - Math.max(c.open, c.close);
 
+    // Bullish Sweep: Jarum bawah panjang & harga saat ini BELUM menembus ke bawah wick low
+    // (Jika harga sudah di bawah wick, sweep tersebut sudah tertembus/invalid)
     if (lowerWick >= bodySize * 2.2 && lowerWick >= totalRange * 0.55) {
-      return {
-        type: 'BULLISH_SWEEP',
-        wickPrice: c.low,
-        rejectionRatio: Number((lowerWick / (bodySize || 1)).toFixed(2)),
-        timeframe,
-        timestamp: c.openTime
-      };
+      if (currentPrice === undefined || currentPrice >= c.low) {
+        return {
+          type: 'BULLISH_SWEEP',
+          wickPrice: c.low,
+          rejectionRatio: Number((lowerWick / (bodySize || 1)).toFixed(2)),
+          timeframe,
+          timestamp: c.openTime
+        };
+      }
     }
 
+    // Bearish Sweep: Jarum atas panjang & harga saat ini BELUM menembus ke atas wick high
+    // (Jika harga sudah tembus di atas wick, sweep sudah BATAL/Breakout!)
     if (upperWick >= bodySize * 2.2 && upperWick >= totalRange * 0.55) {
-      return {
-        type: 'BEARISH_SWEEP',
-        wickPrice: c.high,
-        rejectionRatio: Number((upperWick / (bodySize || 1)).toFixed(2)),
-        timeframe,
-        timestamp: c.openTime
-      };
+      if (currentPrice === undefined || currentPrice <= c.high) {
+        return {
+          type: 'BEARISH_SWEEP',
+          wickPrice: c.high,
+          rejectionRatio: Number((upperWick / (bodySize || 1)).toFixed(2)),
+          timeframe,
+          timestamp: c.openTime
+        };
+      }
     }
   }
 
@@ -152,9 +161,9 @@ export function evaluateMarket(params: {
   const fvg4h = detectFVGs(klines4h, '4h');
   const allFVGs = [...fvg4h, ...fvg1h, ...fvg15m];
 
-  const sweep15m = detectSweep(klines15m, '15m');
-  const sweep1h = detectSweep(klines1h, '1h');
-  const sweep4h = detectSweep(klines4h, '4h');
+  const sweep15m = detectSweep(klines15m, '15m', currentPrice);
+  const sweep1h = detectSweep(klines1h, '1h', currentPrice);
+  const sweep4h = detectSweep(klines4h, '4h', currentPrice);
   const activeSweep = sweep4h || sweep1h || sweep15m;
 
   // 3. Checklist Faktor Konfirmasi dengan Dynamic HTF Zone
@@ -245,16 +254,22 @@ export function evaluateMarket(params: {
     verdict = 'JANGAN ENTRI (TIDAK LAYAK)';
   }
 
-  // Setup R:R
+  // Setup R:R Bias
   let isLongBias = true;
-  if (activeSweep) {
-    isLongBias = activeSweep.type === 'BULLISH_SWEEP';
-  } else if (inHTFSupply || rsi4h >= 68 || isMSSBearish) {
+  if (inHTFDemand && !isMSSBearish) {
+    // Di zona akumulasi demand macro ($55k - $63k), bias utama adalah LONG kecuali ada breakdown struktur MSS
+    isLongBias = true;
+  } else if (inHTFSupply && !isMSSBullish) {
+    // Di zona distribusi supply macro ($73k+), bias utama adalah SHORT
     isLongBias = false;
-  } else if (inHTFDemand || rsi4h <= 32 || isMSSBullish) {
+  } else if (activeSweep) {
+    isLongBias = activeSweep.type === 'BULLISH_SWEEP';
+  } else if (isMSSBearish || rsi4h >= 68) {
+    isLongBias = false;
+  } else if (isMSSBullish || rsi4h <= 32) {
     isLongBias = true;
   } else {
-    isLongBias = currentPrice < 68000;
+    isLongBias = currentPrice < (htfLowest + htfRange * 0.5);
   }
 
   let suggestedPlan: MarketAnalysis['suggestedPlan'];
@@ -400,10 +415,10 @@ export function evaluateMarket(params: {
       threatReasons.push(`📈 Terjadi Market Structure Shift (MSS) Bullish di TF 15M (Harga tembus swing high lokal).`);
     }
 
-    // 3. Terdeteksi Sweep melawan posisi
-    if (isLong && activeSweep && activeSweep.type === 'BEARISH_SWEEP') {
+    // 3. Terdeteksi Sweep melawan posisi (Hanya jika harga belum menembus wick tersebut)
+    if (isLong && activeSweep && activeSweep.type === 'BEARISH_SWEEP' && currentPrice <= activeSweep.wickPrice) {
       threatReasons.push(`🪡 Terdeteksi Bearish Sweep di TF ${activeSweep.timeframe} (Jarum penolakan ke $${activeSweep.wickPrice.toLocaleString()}).`);
-    } else if (!isLong && activeSweep && activeSweep.type === 'BULLISH_SWEEP') {
+    } else if (!isLong && activeSweep && activeSweep.type === 'BULLISH_SWEEP' && currentPrice >= activeSweep.wickPrice) {
       threatReasons.push(`🪡 Terdeteksi Bullish Sweep di TF ${activeSweep.timeframe} (Jarum penolakan ke $${activeSweep.wickPrice.toLocaleString()}).`);
     }
 
