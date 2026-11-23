@@ -311,15 +311,25 @@ export function evaluateMarket(params: {
   // SINKRONISASI & DETEKTOR OTOMATIS STATUS POSISI AKTIF (RUNNING / TP_HIT / SL_HIT)
   let activeTrade: ActiveTradeStatus | undefined = undefined;
 
-  let tradeConfig = {
+  let tradeConfig: {
+    enabled: boolean;
+    pair: string;
+    action: 'LONG' | 'SHORT';
+    entryPrice: number;
+    stopLossPrice: number;
+    takeProfitPrice: number;
+    leverage: number;
+    sizeBtc: number;
+    entries?: any[];
+  } = {
     enabled: true,
     pair: 'BTCUSDT Perpetual Futures',
-    action: 'LONG' as 'LONG' | 'SHORT',
-    entryPrice: 58060,
+    action: 'LONG',
+    entryPrice: 59306.7,
     stopLossPrice: 58500,
     takeProfitPrice: 74084,
     leverage: 2,
-    sizeBtc: 0.0002
+    sizeBtc: 0.0003
   };
 
   try {
@@ -386,7 +396,8 @@ export function evaluateMarket(params: {
       floatingUsdt,
       distanceToTp,
       isRiskFree,
-      guaranteedMinProfitUsdt
+      guaranteedMinProfitUsdt,
+      entries: tradeConfig.entries
     };
   }
 

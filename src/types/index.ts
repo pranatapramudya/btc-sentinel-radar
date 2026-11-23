@@ -25,6 +25,13 @@ export interface SweepSignal {
   timestamp: number;
 }
 
+export interface TradeEntryDetail {
+  name: string;
+  price: number;
+  sizeBtc: number;
+  sl: number;
+}
+
 export interface ActiveTradeStatus {
   pair: string;
   action: 'LONG' | 'SHORT';
@@ -41,6 +48,7 @@ export interface ActiveTradeStatus {
   distanceToTp: number;
   isRiskFree: boolean;
   guaranteedMinProfitUsdt: number;
+  entries?: TradeEntryDetail[];
 }
 
 export interface ThreatWarning {

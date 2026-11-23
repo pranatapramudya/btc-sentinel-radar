@@ -49,8 +49,14 @@ export function formatTelegramMessage(analysis: MarketAnalysis): string {
 
       msg += `💼 <b>POSISI AKTIF BITGET LU:</b>\n`;
       msg += `• Kontrak: <b>${t.pair} (${t.action} ${t.leverage}x Isolated)</b>\n`;
-      msg += `• Status: 🔄 <b>SEDANG BERJALAN (ACTIVE)</b>\n`;
-      msg += `• Entri: <code>$${t.entryPrice.toLocaleString()}</code> ➡️ Sekarang: <code>$${analysis.currentPrice.toLocaleString('en-US', { minimumFractionDigits: 1 })}</code>\n`;
+      msg += `• Status: 🔄 <b>SEDANG BERJALAN (ACTIVE${t.entries && t.entries.length > 1 ? ' - 2 ENTRI' : ''})</b>\n`;
+      msg += `• Total Posisi: <code>${t.sizeBtc} BTC</code> | Avg Entri: <code>$${t.entryPrice.toLocaleString()}</code>\n`;
+      if (t.entries && t.entries.length > 0) {
+        t.entries.forEach((e) => {
+          msg += `   └─ <b>${escapeHtml(e.name)}:</b> <code>$${e.price.toLocaleString()}</code> (${e.sizeBtc} BTC) | SL: <code>$${e.sl.toLocaleString()}</code>\n`;
+        });
+      }
+      msg += `• Harga Sekarang: <code>$${analysis.currentPrice.toLocaleString('en-US', { minimumFractionDigits: 1 })}</code>\n`;
       msg += `• Floating PnL: ${pnlEmoji} <b>${pnlSign}$${t.floatingPoints.toLocaleString()} Poin (${pnlSign}${t.floatingPercent}% / ${pnlSign}${t.floatingUsdt} USDT)</b>\n`;
       msg += `• Stop Loss (SL): <code>$${t.stopLossPrice.toLocaleString()}</code> (${riskFreeBadge})\n`;
       const targetTpPercent = (((t.takeProfitPrice - t.entryPrice) / t.entryPrice) * 100 * t.leverage).toFixed(2);
