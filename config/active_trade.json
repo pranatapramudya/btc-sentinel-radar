@@ -2,23 +2,17 @@
   "enabled": true,
   "pair": "BTCUSDT Perpetual Futures",
   "action": "LONG",
-  "entryPrice": 59306.7,
+  "entryPrice": 58060,
   "stopLossPrice": 58500,
   "takeProfitPrice": 74084,
   "leverage": 2,
-  "sizeBtc": 0.0003,
+  "sizeBtc": 0.0002,
   "entries": [
     {
       "name": "Entri 1 (Fondasi)",
       "price": 58060,
       "sizeBtc": 0.0002,
       "sl": 58500
-    },
-    {
-      "name": "Entri 2 (Retest)",
-      "price": 61800,
-      "sizeBtc": 0.0001,
-      "sl": 59850
     }
   ]
 }
