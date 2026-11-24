@@ -1,4 +1,5 @@
 import { MarketAnalysis } from '../types/index.js';
+import { ENV } from '../config/env.js';
 
 /** Escape karakter khusus HTML agar tidak merusak Telegram parse_mode: HTML */
 function escapeHtml(text: string): string {
@@ -121,11 +122,11 @@ export function formatTelegramMessage(analysis: MarketAnalysis): string {
  * Mengirim pesan ke Telegram menggunakan REST API native
  */
 export async function sendTelegramAlert(message: string): Promise<boolean> {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  const chatId = process.env.TELEGRAM_CHAT_ID;
+  const token = ENV.TELEGRAM_BOT_TOKEN;
+  const chatId = ENV.TELEGRAM_CHAT_ID;
 
-  if (!token || token.trim() === '' || token.includes('your_bot_token')) {
-    console.log('\n⚠️ [TELEGRAM NOTICE]: TELEGRAM_BOT_TOKEN belum diisi di .env. Pesan dicetak ke console terminal saja.');
+  if (!token || token.trim() === '') {
+    console.log('\n⚠️ [TELEGRAM NOTICE]: TELEGRAM_BOT_TOKEN kosong. Pesan dicetak ke console terminal saja.');
     return false;
   }
 

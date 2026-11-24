@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { Kline, FVG, SweepSignal, MarketAnalysis, ActiveTradeStatus, ThreatWarning } from '../types/index.js';
+import { ENV } from '../config/env.js';
 
 export function calculateRSI(closes: number[], period: number = 14): number {
   if (closes.length < period + 1) return 50;
@@ -343,14 +344,14 @@ export function evaluateMarket(params: {
   }
 
   // Override dari env jika tersedia
-  if (process.env.ACTIVE_TRADE_ENABLED !== undefined) {
-    tradeConfig.enabled = process.env.ACTIVE_TRADE_ENABLED !== 'false';
+  if (ENV.ACTIVE_TRADE_ENABLED !== undefined) {
+    tradeConfig.enabled = ENV.ACTIVE_TRADE_ENABLED !== 'false';
   }
-  if (process.env.ACTIVE_TRADE_ENTRY) tradeConfig.entryPrice = parseFloat(process.env.ACTIVE_TRADE_ENTRY);
-  if (process.env.ACTIVE_TRADE_SL) tradeConfig.stopLossPrice = parseFloat(process.env.ACTIVE_TRADE_SL);
-  if (process.env.ACTIVE_TRADE_TP) tradeConfig.takeProfitPrice = parseFloat(process.env.ACTIVE_TRADE_TP);
-  if (process.env.ACTIVE_TRADE_LEVERAGE) tradeConfig.leverage = parseFloat(process.env.ACTIVE_TRADE_LEVERAGE);
-  if (process.env.ACTIVE_TRADE_SIZE) tradeConfig.sizeBtc = parseFloat(process.env.ACTIVE_TRADE_SIZE);
+  if (ENV.ACTIVE_TRADE_ENTRY !== undefined) tradeConfig.entryPrice = ENV.ACTIVE_TRADE_ENTRY;
+  if (ENV.ACTIVE_TRADE_SL !== undefined) tradeConfig.stopLossPrice = ENV.ACTIVE_TRADE_SL;
+  if (ENV.ACTIVE_TRADE_TP !== undefined) tradeConfig.takeProfitPrice = ENV.ACTIVE_TRADE_TP;
+  if (ENV.ACTIVE_TRADE_LEVERAGE !== undefined) tradeConfig.leverage = ENV.ACTIVE_TRADE_LEVERAGE;
+  if (ENV.ACTIVE_TRADE_SIZE !== undefined) tradeConfig.sizeBtc = ENV.ACTIVE_TRADE_SIZE;
 
   if (tradeConfig.enabled) {
     const entryPrice = tradeConfig.entryPrice;
