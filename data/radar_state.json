@@ -1,10 +1,10 @@
 {
-  "lastAlertTime": 1796049935000,
-  "lastPrice": 59434.01,
-  "lastGrade": "GRADE B",
-  "lastVerdict": "WAIT & SEE (PERLU KONFIRMASI)",
+  "lastAlertTime": 1796050845801,
+  "lastPrice": 59031.04,
+  "lastGrade": "GRADE C",
+  "lastVerdict": "JANGAN ENTRI (TIDAK LAYAK)",
   "lastTradeStatus": "RUNNING",
-  "lastThreatSeverity": null,
-  "lastReportedPnlPercent": 4.73,
+  "lastThreatSeverity": "DANGER",
+  "lastReportedPnlPercent": 3.34,
   "lastReason": "MANUAL_FORCE_SCAN"
 }
