@@ -1,10 +1,10 @@
 {
-  "lastAlertTime": 1796276729599,
-  "lastPrice": 57452.01,
+  "lastAlertTime": 1796277648105,
+  "lastPrice": 56886.32,
   "lastGrade": "GRADE A",
   "lastVerdict": "LAYAK ENTRI (HIGH CONVICTION)",
   "lastTradeStatus": "SL_HIT",
   "lastThreatSeverity": null,
-  "lastReportedPnlPercent": -2.09,
+  "lastReportedPnlPercent": -4.04,
   "lastReason": "MANUAL_FORCE_SCAN"
 }
