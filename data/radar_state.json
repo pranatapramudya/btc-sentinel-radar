@@ -1,10 +1,10 @@
 {
-  "lastAlertTime": 1797617739303,
-  "lastPrice": 45870.4,
+  "lastAlertTime": 1797618648750,
+  "lastPrice": 45935.61,
   "lastGrade": "GRADE C",
   "lastVerdict": "JANGAN ENTRI (TIDAK LAYAK)",
   "lastTradeStatus": "SL_HIT",
   "lastThreatSeverity": null,
-  "lastReportedPnlPercent": -41.99,
+  "lastReportedPnlPercent": -41.77,
   "lastReason": "MANUAL_FORCE_SCAN"
 }
